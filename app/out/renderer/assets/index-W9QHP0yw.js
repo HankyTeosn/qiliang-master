@@ -85147,11 +85147,30 @@ function AddAccountModal(props) {
       onOk: async () => {
         try {
           setIsLoading(true);
-          const res = await add({ url: url2 });
-          if (res.data.code !== "SUCCESS") {
-            throw new Error(res.data.message || "未知错误");
+          const raw2 = String(url2 || "").trim();
+          if (!raw2) throw new Error("请先粘贴登录成功后跳转的完整链接");
+          const mTok = raw2.match(/[#?&]access_token=([^&\s]+)/);
+          if (!mTok) throw new Error("链接里没找到 access_token，请确认复制的是登录成功后跳转的完整地址");
+          const tkNew = decodeURIComponent(mTok[1]);
+          if (!window.__cl || !window.__cl.graphGet) throw new Error("主进程通道不可用，无法校验 token");
+          const rMe = await window.__cl.graphGet("/me?fields=id,name&access_token=" + encodeURIComponent(tkNew));
+          if (!rMe || !rMe.ok || !rMe.body || !rMe.body.id) {
+            const em = (rMe && rMe.body && rMe.body.error && rMe.body.error.message) || "token 校验失败，可能已过期";
+            throw new Error(em);
           }
-          props.onFinish(res.data.data);
+          const accNew = {
+            accountId: String(rMe.body.id),
+            nickname: String(rMe.body.name || rMe.body.id),
+            accessToken: tkNew,
+            refreshToken: null,
+            status: "active",
+            tokenExpiresAt: 253402271999000,
+            deletedAt: null
+          };
+          if (!window.__cl.addAccount) throw new Error("主进程通道不可用，无法保存账户");
+          const rAdd = await window.__cl.addAccount(accNew);
+          if (!rAdd || !rAdd.ok) throw new Error((rAdd && rAdd.message) || "保存账户失败");
+          props.onFinish(rAdd.account);
           setUrl("");
         } catch (err) {
           modal.error({
@@ -85236,22 +85255,24 @@ function AccountSelector(props) {
     }
   }, [props.defaultFacebookAccountId]);
   const fetchAccounts = async () => {
-    const accessToken = localStorage.getItem("accessToken");
     let listData = [];
-    if (accessToken) {
-      try {
-        const res = await list();
-        if (res && res.data && res.data.code === "SUCCESS") {
-          listData = Array.isArray(res.data.data) ? res.data.data : [];
-        }
-      } catch (eFA) {}
-    }
+    let __defId = null;
+    try {
+      const rA = window.__cl && window.__cl.listAccounts ? await window.__cl.listAccounts() : null;
+      if (rA && Array.isArray(rA.accounts)) {
+        listData = rA.accounts;
+        __defId = rA.defaultId;
+      }
+    } catch (eFA) {}
     if (!listData.length) {
       try {
         const localAcc = window.facebookStore && window.facebookStore.getFacebookAccount ? await window.facebookStore.getFacebookAccount() : null;
         const la = localAcc && (localAcc.account || localAcc);
         if (la && la.accountId && la.accessToken) listData = [la];
       } catch (eFB) {}
+    }
+    if (__defId !== null && typeof __defId !== "undefined") {
+      try { setDefaultFacebookAccountId$1(Number(__defId)); } catch (eFD) {}
     }
     if (true) {
       setAccounts(listData);
@@ -85284,26 +85305,36 @@ function AccountSelector(props) {
     fetchAccounts();
   }, []);
   const handleDelete = async (id) => {
-    const res = await remove(id);
-    if (res.data.code === "SUCCESS") {
-      message.success("删除成功");
-      fetchAccounts();
-      if (selectedId === id) {
-        setSelectedId(void 0);
-        props.onChange(null);
+    try {
+      if (!window.__cl || !window.__cl.removeAccount) throw new Error("主进程通道不可用");
+      const rD = await window.__cl.removeAccount(id);
+      if (rD && rD.ok) {
+        message.success("删除成功");
+        fetchAccounts();
+        if (selectedId === id) {
+          setSelectedId(void 0);
+          props.onChange(null);
+        }
+      } else {
+        message.error("删除失败：" + ((rD && rD.message) || "未知错误"));
       }
-    } else {
-      message.error("删除失败：" + res.data.message);
+    } catch (eD) {
+      message.error("删除失败：" + eD.message);
     }
   };
   const handleSetDefault = async (id) => {
-    const res = await setDefaultFacebookAccountId(id);
-    if (res.data.code === "SUCCESS") {
-      message.success("设置默认账户成功");
-      setDefaultFacebookAccountId$1(id);
-      fetchAccounts();
-    } else {
-      message.error("设置默认账户失败：" + res.data.message);
+    try {
+      if (!window.__cl || !window.__cl.setDefaultAccount) throw new Error("主进程通道不可用");
+      const rS = await window.__cl.setDefaultAccount(id);
+      if (rS && rS.ok) {
+        message.success("设置默认账户成功");
+        setDefaultFacebookAccountId$1(id);
+        fetchAccounts();
+      } else {
+        message.error("设置默认账户失败：" + ((rS && rS.message) || "未知错误"));
+      }
+    } catch (eS) {
+      message.error("设置默认账户失败：" + eS.message);
     }
   };
   const dropdownRender = () => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { padding: 8 }, children: [
@@ -85437,12 +85468,12 @@ function AccountSelector(props) {
         open: isAddOpen,
         onFinish: async (info) => {
           console.log("添加账户成功：", info);
-          if (accounts.length === 0) {
-            await setDefaultFacebookAccountId(info.id);
-          }
           await fetchAccounts();
-          setDefaultFacebookAccountId$1(info.id);
-          setSelectedId(info.id);
+          if (info && typeof info.id !== "undefined" && info.id !== null) {
+            setDefaultFacebookAccountId$1(Number(info.id));
+            setSelectedId(Number(info.id));
+            try { props.onChange(info); } catch (eOC) {}
+          }
           setIsAddOpen(false);
           setOpen(true);
         },
@@ -86470,11 +86501,17 @@ function Create() {
             fbStore.setAccount(account);
             console.log("account:", account);
             window.sdk.init(account.accessToken);
-            const me = await getMe();
-            console.log("me:", me);
-            if (me && me.name !== account.nickname) {
-              console.log("更新广告账户名称：", me.name);
-              await update(account.id, { nickname: me.name });
+            try {
+              const me = await getMe();
+              console.log("me:", me);
+              if (me && me.name && me.name !== account.nickname) {
+                console.log("更新广告账户名称：", me.name);
+                if (window.__cl && window.__cl.updateAccount) {
+                  await window.__cl.updateAccount(account.id, { nickname: me.name });
+                }
+              }
+            } catch (eMe) {
+              console.log("拉取账户名称失败：", eMe && eMe.message);
             }
           }
         }

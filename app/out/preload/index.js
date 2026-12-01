@@ -33,6 +33,11 @@ try {
     },
     getVideoThumbTok: function (videoId, token) {
       return ipcRenderer.invoke("__cl:getVideoThumbTok", { videoId: videoId, token: token });
-    }
+    },
+    listAccounts: function () { return ipcRenderer.invoke("__cl:listAccounts"); },
+    addAccount: function (account) { return ipcRenderer.invoke("__cl:addAccount", { account: account }); },
+    removeAccount: function (id) { return ipcRenderer.invoke("__cl:removeAccount", { id: id }); },
+    setDefaultAccount: function (id) { return ipcRenderer.invoke("__cl:setDefaultAccount", { id: id }); },
+    updateAccount: function (id, patch) { return ipcRenderer.invoke("__cl:updateAccount", { id: id, patch: patch }); }
   });
 } catch (e) {}

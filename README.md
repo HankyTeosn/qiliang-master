@@ -37,6 +37,12 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 - 视频走分片上传，带百分比进度；图片走直传
 - 创意来源三种：本地图片、本地视频、**已有帖子**（填帖子编号）
 
+### 账户
+
+- **多账户本地库**：账户下拉可以并存多个号，「设为默认」决定启动时用哪个，删除只清本地
+- 添加只需粘贴 Facebook 登录成功后跳转的那整条地址，程序自己解析里面的 `access_token`，并用 Graph `/me` 验一次
+- 全部走本地文件 `%APPDATA%\qiliang-master\cl-accounts.json`，不经过任何中间服务器
+
 ### 帖子与主页
 
 - 每张创意带一个「帖子主页」字段。选「现有帖子」时自动识别帖子真实所属主页填进去，不改动顶部那个手动填的主页编号
@@ -68,9 +74,11 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 2. 解压到任意目录（路径别带空格更稳）
 3. 双击 `起量大师.exe`
 
-首次启动会在 `%APPDATA%\qiliang-master` 建配置目录。在「创建」页点右上角账户下拉，添加 Facebook 账户（粘贴 access token）后即可开始，没有账号登录这一步。
+首次启动会在 `%APPDATA%\qiliang-master` 建配置目录。在「创建」页点右上角账户下拉 →「添加账户」，按弹窗里给的链接去 Facebook 登录，把**登录成功后跳转回来的那整条地址**粘进去即可。程序自己从里面取 `access_token`，不需要你手动摘。没有账号登录这一步。
 
-> 6.66 起程序名与配置目录都改为 `起量大师` / `qiliang-master`。从旧版升级需要注意：旧配置在 `%APPDATA%\chuangliang-assistant`，不会自动迁移，需要重新添加 Facebook 账户（或把旧目录里的 `config.json` 拷到新目录）。
+账户存在 `%APPDATA%\qiliang-master\cl-accounts.json`（`{ accounts: [...], defaultId }`），可以并存多个号，按 `accountId` 去重，下拉里可以「设为默认」和删除。
+
+> 6.66 起程序名与配置目录都改为 `起量大师` / `qiliang-master`。从旧版升级需要注意：旧配置在 `%APPDATA%\chuangliang-assistant`，不会自动迁移。老版 `config.json` 里的那个 Facebook 账户会在首次启动时自动迁进新的账户库；如果没迁到，重装版重新添加一次即可。
 
 ---
 

@@ -19,6 +19,20 @@
 - **账户列表改走本地**：原来账户下拉要先有平台 token 才拉得到列表，没 token 整个下拉是空的、选不到账户就没法投放。现在优先用本地已存的 Facebook 账户，没登录也能直接用
 - 套餐用量、云端账户同步这些依赖平台账号的东西不再出现在界面上
 
+### 账户
+
+- **修复：点「添加」报「添加失败：未携带身份认证令牌」**
+  添加账户原本打的是平台接口 `POST /facebook-accounts/add`，要带平台登录态；登录去掉之后这条路必然失败。
+  现在改成纯本地：从你粘贴的回跳链接里直接抠 `access_token`（`#` 和 `?` 两种写法都认），拿它去 Graph `/me` 验一次，通过就存进本地账户库。整条链路不再经过平台。
+
+- **账户改成多账户本地库**
+  数据落在 `%APPDATA%\qiliang-master\cl-accounts.json`，结构 `{ accounts: [...], defaultId }`。
+  旧版只能存一个账户（`config.json` 里的 `facebook.account` 是单个对象），换号等于覆盖。现在可以并存多条，按 `accountId` 去重，同一个号重复添加只更新 token。
+  老用户首次启动时会把 `config.json` 里已有的那个账户迁过来，不用重新添加。
+
+- **账户下拉的操作全部本地化**
+  列表读本地库、删除直接清本地、「设为默认」只改 `defaultId`、账户改名走 Graph `/me` 后写回本地。原来的 `/facebook-accounts/list`、`/remove`、`/update`、`/employees/setDefaultFacebookAccountId` 全部不再调用。
+
 ### 界面
 
 - **「我的」页删除**，底部改成「创建 / 任务 / 关于」三个 tab

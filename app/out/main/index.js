@@ -969,6 +969,120 @@ el.ipcMain.handle("__cl:setConc", function (e, o) {
   }
   return { ok: wrote, task: t, sub: u };
 });
-// ==== /并发数可配置 ====
+// ==== 本地多账户库（P44）====
+// 为什么：登录体系已删（P26），但「添加账户」还在打平台接口
+// POST /facebook-accounts/add，它校验 localStorage.accessToken，必然报
+// 「添加失败：未携带身份认证令牌」。改成：前端从粘贴的回跳链接里抠出
+// access_token，主进程用 Graph /me 验一下，通过就写本地账户库。
+// 为什么不复用 config.json 的 facebook.account：那里只放得下单个账户对象，
+// 多账户要自己维护数组，所以另起 cl-accounts.json。
+const __acFile = _path.join(process.env.APPDATA || process.env.HOME || ".", "qiliang-master", "cl-accounts.json");
+
+function __acRead() {
+  let list = [];
+  try {
+    const j = JSON.parse(_fs.readFileSync(__acFile, "utf8"));
+    if (j && Array.isArray(j.accounts)) list = j.accounts;
+    if (j && typeof j.defaultId === "number") __acDefaultId = j.defaultId;
+  } catch (e) {}
+  if (!list.length) {
+    // 首次运行：把 config.json 里那个单账户迁移过来，不然老用户看不到自己的号
+    try {
+      const c = JSON.parse(_fs.readFileSync(_path.join(process.env.APPDATA || process.env.HOME || ".", "qiliang-master", "config.json"), "utf8"));
+      const a = c && c.facebook && c.facebook.account;
+      if (a && a.accountId && a.accessToken) {
+        list = [Object.assign({}, a, { id: Number(a.id) || 1 })];
+        __acDefaultId = list[0].id;
+      }
+    } catch (e) {}
+  }
+  return list;
+}
+
+let __acDefaultId = null;
+
+function __acWrite(list, defaultId) {
+  const out = { accounts: list.map(function (a) {
+    const c = Object.assign({}, a, { accessToken: String(a.accessToken || "") });
+    delete c.isDefault;
+    return c;
+  }), defaultId: defaultId === null || typeof defaultId === "undefined" ? null : Number(defaultId) };
+  try {
+    _fs.mkdirSync(_path.dirname(__acFile), { recursive: true });
+    _fs.writeFileSync(__acFile, JSON.stringify(out, null, 2), "utf8");
+    return true;
+  } catch (e) { return false; }
+}
+
+function __acPublic(list, defaultId) {
+  return {
+    accounts: list.map(function (a) { return Object.assign({}, a, { isDefault: Number(a.id) === Number(defaultId) }); }),
+    defaultId: defaultId === null || typeof defaultId === "undefined" ? null : Number(defaultId)
+  };
+}
+
+function __acNextId(list) {
+  let m = 0;
+  for (const a of list) m = Math.max(m, Number(a.id) || 0);
+  return m + 1;
+}
+
+el.ipcMain.handle("__cl:listAccounts", function () {
+  const list = __acRead();
+  let def = __acDefaultId;
+  if (!list.length) def = null;
+  if (def !== null && !list.some(function (a) { return Number(a.id) === Number(def); })) def = list.length ? list[0].id : null;
+  return __acPublic(list, def);
+});
+
+el.ipcMain.handle("__cl:addAccount", function (e, o) {
+  const acc = (o && o.account) || {};
+  if (!acc.accountId || !acc.accessToken) return { ok: false, message: "缺少 act 编号或 token" };
+  const list = __acRead();
+  let def = __acDefaultId;
+  const hit = list.findIndex(function (a) { return String(a.accountId) === String(acc.accountId); });
+  const now = Date.now();
+  if (hit >= 0) {
+    list[hit] = Object.assign({}, list[hit], acc, { id: list[hit].id, updatedAt: now });
+  } else {
+    list.push(Object.assign({}, acc, { id: __acNextId(list), createdAt: now, updatedAt: now, deletedAt: null }));
+  }
+  if (def === null || typeof def === "undefined") def = (hit >= 0 ? list[hit] : list[list.length - 1]).id;
+  const ok = __acWrite(list, def);
+  return { ok: ok, account: hit >= 0 ? list[hit] : list[list.length - 1], list: __acPublic(list, def) };
+});
+
+el.ipcMain.handle("__cl:removeAccount", function (e, o) {
+  const id = Number(o && o.id);
+  let list = __acRead().filter(function (a) { return Number(a.id) !== id; });
+  let def = __acDefaultId;
+  if (Number(def) === id) def = list.length ? list[0].id : null;
+  const ok = __acWrite(list, def);
+  return { ok: ok, list: __acPublic(list, def) };
+});
+
+el.ipcMain.handle("__cl:setDefaultAccount", function (e, o) {
+  const id = Number(o && o.id);
+  const list = __acRead();
+  if (!list.some(function (a) { return Number(a.id) === id; })) return { ok: false, message: "账户不存在" };
+  const ok = __acWrite(list, id);
+  return { ok: ok, list: __acPublic(list, id) };
+});
+
+el.ipcMain.handle("__cl:updateAccount", function (e, o) {
+  const id = Number(o && o.id);
+  const patch = (o && o.patch) || {};
+  const list = __acRead();
+  const i = list.findIndex(function (a) { return Number(a.id) === id; });
+  if (i < 0) return { ok: false, message: "账户不存在" };
+  const w = Object.assign({}, patch);
+  delete w.id;
+  delete w.accessToken;
+  delete w.accountId;
+  list[i] = Object.assign({}, list[i], w, { updatedAt: Date.now() });
+  const ok = __acWrite(list, __acDefaultId);
+  return { ok: ok, account: list[i], list: __acPublic(list, __acDefaultId) };
+});
+// ==== /本地多账户库（P44）====
 
 require("./index.jsc");
