@@ -1,0 +1,30 @@
+"use strict";
+require("./bytecode-loader.cjs");
+require("./index.jsc");
+try {
+  const { contextBridge, ipcRenderer } = require("electron");
+  contextBridge.exposeInMainWorld("__cl", {
+    cloneWindow: function (payload) { return ipcRenderer.invoke("__cl:cloneWindow", payload); },
+    takeClonePayload: function () { return ipcRenderer.invoke("__cl:takeClonePayload"); },
+    graphGet: function (path) { return ipcRenderer.invoke("__cl:graphGet", { path: path }); },
+    lastCampaignId: function () { return ipcRenderer.invoke("__cl:lastCampaignId"); },
+    claimCampaign: function (opts) { return ipcRenderer.invoke("__cl:claimCampaign", opts || {}); },
+    findCampaign: function (opts) { return ipcRenderer.invoke("__cl:findCampaign", opts || {}); },
+    uploadVideoFast: function (accountId, filePath, token) {
+      return ipcRenderer.invoke("__cl:uploadVideoFast", { accountId: accountId, filePath: filePath, token: token });
+    },
+    onUploadProgress: function (cb) {
+      const fn = function (_e, p) { try { cb(p); } catch (err) {} };
+      ipcRenderer.on("__cl:uploadProgress", fn);
+      return function () { try { ipcRenderer.removeListener("__cl:uploadProgress", fn); } catch (e) {} };
+    },
+    setCreativeEnhance: function (ids, token, mode) {
+      return ipcRenderer.invoke("__cl:setCreativeEnhance", { ids: ids, token: token, mode: mode });
+    },
+    createCreative: function (accountId, token, kind, body, mode, multiMode) {
+      return ipcRenderer.invoke("__cl:createCreative", {
+        accountId: accountId, token: token, kind: kind, body: body, mode: mode, multiMode: multiMode
+      });
+    }
+  });
+} catch (e) {}

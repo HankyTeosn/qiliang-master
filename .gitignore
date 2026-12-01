@@ -1,0 +1,19 @@
+node_modules/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# 本地打包脚本与产物
+release*/
+dist/
+*.zip
+mkzip.ps1
+
+# 备份与临时文件
+*.bak
+*.bak_*
+*.orig
+o_*.txt
+o_*.log
+p*-state*.json

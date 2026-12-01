@@ -1,0 +1,787 @@
+/* ============================================================
+   起量大师 · 石墨 · 琥珀 主题
+   设计取向：暖石灰底 + 白卡 + 琥珀强调。
+   理由：广告投手每天盯着账户 ID、预算、用量这些长数字扫读，
+   需要的不是"炫"，是"能停下来看清楚"。暖灰底比纯白降 3 度，
+   长时间看不刺眼；琥珀是唯一强调色，出现即代表"可点/当前"，
+   和 Meta 蓝、antd 的红绿状态都不撞。
+   ============================================================ */
+
+:root {
+  /* 背景层次：从外到内逐层提亮 */
+  --cl-canvas:        #f7f6f3;
+  --cl-surface:       #ffffff;
+  --cl-surface-sunk:  #f2f0ec;
+  --cl-surface-raise: #fffdfa;
+
+  /* 强调色 */
+  --cl-primary:        #b45309;
+  --cl-primary-hover:  #92400e;
+  --cl-primary-soft:   #fdf3e7;
+  --cl-primary-ring:   rgba(180, 83, 9, 0.18);
+
+  /* 文字三级 */
+  --cl-ink:      #1a1a1c;
+  --cl-ink-mid:  #57534e;
+  --cl-ink-dim:  #a8a29e;
+
+  /* 描边 */
+  --cl-line:       #e7e5e0;
+  --cl-line-soft:  #efedE8;
+  --cl-line-strong:#d6d3cd;
+
+  /* 圆角 */
+  --cl-r-sm: 6px;
+  --cl-r-md: 10px;
+  --cl-r-lg: 14px;
+  --cl-r-pill: 999px;
+
+  /* 阴影：只做两级，避免满屏浮起 */
+  --cl-sh-rest: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --cl-sh-lift: 0 6px 20px -6px rgba(28, 25, 23, 0.14);
+
+  /* 间距 */
+  --cl-gap: 12px;
+  --cl-pad: 16px;
+
+  /* 过渡 */
+  --cl-dur: 140ms;
+  --cl-ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* 底部 tab 高度（和 JS 里的 tabBarHeight 保持一致） */
+  --cl-tabbar: 58px;
+}
+
+[data-cl-theme="dark"] {
+  --cl-canvas:        #16171a;
+  --cl-surface:       #1e2024;
+  --cl-surface-sunk:  #141518;
+  --cl-surface-raise: #26282d;
+
+  --cl-primary:        #f59e0b;
+  --cl-primary-hover:  #fbbf24;
+  --cl-primary-soft:   rgba(245, 158, 11, 0.12);
+  --cl-primary-ring:   rgba(245, 158, 11, 0.26);
+
+  --cl-ink:      #f5f4f2;
+  --cl-ink-mid:  #b0aca6;
+  --cl-ink-dim:  #7a746e;
+
+  --cl-line:        #2c2f34;
+  --cl-line-soft:   #24262b;
+  --cl-line-strong: #3a3e44;
+
+  --cl-sh-rest: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --cl-sh-lift: 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- 全局画布 ---------- */
+
+html, body {
+  background: var(--cl-canvas);
+  color: var(--cl-ink);
+}
+
+html body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  font-variant-numeric: tabular-nums; /* 数字等宽，长 ID 扫读不跳 */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 滚动条收细，长表单不抢视线 */
+html body ::-webkit-scrollbar { width: 10px; height: 10px; }
+html body ::-webkit-scrollbar-thumb {
+  background: var(--cl-line-strong);
+  border-radius: var(--cl-r-pill);
+  border: 3px solid var(--cl-canvas);
+}
+html body ::-webkit-scrollbar-thumb:hover { background: var(--cl-ink-dim); }
+html body ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 顶栏 ---------- */
+
+._1355teg0 {
+  padding: 14px 20px 10px;
+  background: var(--cl-canvas);
+}
+
+._1355teg1 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--cl-gap);
+}
+
+/* 创建页的顶栏是纯内联 style 的 div，没有类名可挂 —— 用 :has(> h1) 认它。
+   内联 style 权重高于类选择器，padding 只能用 !important 压。
+   本机 Electron 38 / Chrome 140，:has() 可用。
+   不设 sticky：它原本就随内容滚动，加了 sticky 会和下面的分段标题抢位置。 */
+div:has(> h1) {
+  padding: 14px 20px 13px !important;
+  background: var(--cl-surface);
+  border-bottom: 1px solid var(--cl-line);
+  box-shadow: 0 6px 16px -14px rgba(28, 25, 23, 0.4);
+}
+
+/* 标题左侧的琥珀竖条 = 应用身份标识 */
+h1 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--cl-ink);
+  margin: 0;
+  position: relative;
+  padding-left: 12px;
+  line-height: 1.35;
+}
+
+h1::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  border-radius: var(--cl-r-pill);
+  background: var(--cl-primary);
+}
+
+/* ---------- 分段小标题：整张表单卡片化后，它当段落栏 ---------- */
+
+/* 整张创建表单 = 一张白卡。段标题落在卡内当分隔栏，
+   这样滚一整页看到的是"一张有章节的表"，不是"一堆松散的行"。 */
+html #CreateAdForm {
+  background: var(--cl-surface);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-r-lg);
+  box-shadow: var(--cl-sh-rest);
+  padding: 6px 20px 20px;
+}
+
+._1ezefy90 {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--cl-ink);
+  line-height: 1.4;
+  margin: 20px 0 12px;
+  padding: 0 0 9px 14px;
+  border-bottom: 1px solid var(--cl-line-soft);
+  position: relative;            /* 不 sticky：滚动容器自带顶栏，粘住会盖住标题 */
+}
+
+/* 段标题已有一级标题的琥珀竖条，这里换成小方点，避免两处标识打架。
+   对齐的是第一行行盒的中心，不是整个盒（盒里还有 padding-bottom 和 border）。
+   行盒高 = line-height 1.4em，点高 6px，所以 top = (1.4em - 6px) / 2。
+   写成公式而不是 6.8px：改字号或行高时点会自动跟着走。 */
+._1ezefy90::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: calc((1.4em - 6px) / 2);
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--cl-primary);
+  opacity: 1;
+}
+
+/* 第一段标题贴在卡片顶部，别再撑一段大间距 */
+html #CreateAdForm > ._1ezefy90:first-child { margin-top: 10px; }
+
+/* 相邻字段行之间给一点点呼吸，长表单不至于挤成表格 */
+html #CreateAdForm > .ant-row + .ant-row { margin-top: 2px; }
+
+/* 卡内容器本身不再重复留白 */
+div:has(> #CreateAdForm) { padding-bottom: 20px; }
+
+/* ---------- 创意卡片 ---------- */
+
+/* 创意卡片：卡内卡片，用更浅的底和左侧琥珀条区分层级 */
+._1uqv5pv0 {
+  border: 1px solid var(--cl-line);
+  border-left: 3px solid var(--cl-primary);
+  border-radius: var(--cl-r-md);
+  padding: 16px 18px 6px;
+  margin-bottom: 12px;
+  position: relative;
+  background: var(--cl-surface-sunk);
+  box-shadow: none;
+  transition: box-shadow var(--cl-dur) var(--cl-ease),
+              border-color var(--cl-dur) var(--cl-ease),
+              background-color var(--cl-dur) var(--cl-ease);
+}
+
+._1uqv5pv0:hover {
+  box-shadow: var(--cl-sh-rest);
+  border-color: var(--cl-line-strong);
+  border-left-color: var(--cl-primary-hover);
+  background: var(--cl-surface);
+}
+
+._1uqv5pv1 {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(6px);
+  transition: opacity var(--cl-dur) var(--cl-ease),
+              visibility var(--cl-dur) var(--cl-ease),
+              transform var(--cl-dur) var(--cl-ease);
+}
+
+._1uqv5pv0:hover ._1uqv5pv1 {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+/* ---------- 底部 tab bar ---------- */
+
+.znfo2f0 {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 5px 10px calc(5px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+  height: var(--cl-tabbar) !important;   /* JS 内联 50px，必须压 */
+  z-index: 1000;
+  box-shadow: 0 -1px 0 var(--cl-line-soft), 0 -8px 24px -14px rgba(28, 25, 23, 0.18);
+}
+
+.znfo2f1 {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cl-ink-dim);
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--cl-r-md);
+  position: relative;
+  transition: color var(--cl-dur) var(--cl-ease),
+              background-color var(--cl-dur) var(--cl-ease);
+}
+
+.znfo2f1:active { transform: scale(0.97); }
+
+.znfo2f1:hover {
+  color: var(--cl-ink-mid);
+  background: var(--cl-surface-sunk);
+}
+
+/* 激活态：胶囊底 + 顶部短横线 + 字重加粗 */
+.znfo2f2 {
+  color: var(--cl-primary);
+  font-weight: 650;
+  background: var(--cl-primary-soft);
+}
+
+.znfo2f2:hover {
+  color: var(--cl-primary-hover);
+  background: var(--cl-primary-soft);
+}
+
+.znfo2f2::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 3px;
+  border-radius: var(--cl-r-pill);
+  background: var(--cl-primary);
+}
+
+.znfo2f3 {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 19px;
+  line-height: 1;
+  margin-bottom: 0;
+  transition: transform var(--cl-dur) var(--cl-ease);
+}
+
+.znfo2f2 .znfo2f3 { transform: translateY(-0.5px) scale(1.06); }
+
+/* ---------- 我的页 ---------- */
+
+.cu10e60 {
+  background: var(--cl-canvas);
+  min-height: 100%;
+  padding: var(--cl-pad);
+  font-family: inherit;
+}
+
+.cu10e65 {
+  margin-bottom: 12px;
+  padding: 24px 16px 20px;
+  border: 1px solid var(--cl-line);
+  text-align: center;
+  background: var(--cl-surface);
+  border-radius: var(--cl-r-lg);
+  box-shadow: var(--cl-sh-rest);
+}
+
+/* 头像别太大：64px 在 1000px 宽的卡片里显得空 */
+.cu10e65 .ant-avatar {
+  width: 56px !important;
+  height: 56px !important;
+  line-height: 56px !important;
+  font-size: 26px !important;
+}
+
+.cu10e65 h3 {
+  margin: 10px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--cl-ink);
+}
+
+.cu10e65 p { margin-bottom: 0; }
+
+.cu10e61 {
+  background: var(--cl-surface);
+  border-radius: var(--cl-r-lg);
+  overflow: hidden;
+  margin-bottom: 12px;
+  border: 1px solid var(--cl-line);
+  box-shadow: var(--cl-sh-rest);
+}
+
+.cu10e62 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 13.5px;
+  transition: background-color var(--cl-dur) var(--cl-ease);
+}
+
+.cu10e62:hover { background: var(--cl-surface-raise); }
+
+.cu10e62:not(:last-child) { border-bottom: 1px solid var(--cl-line-soft); }
+
+.cu10e63 {
+  color: var(--cl-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cu10e64 {
+  color: var(--cl-ink-mid);
+  font-weight: 400;
+  flex-shrink: 0;
+}
+
+/* 我的页里写死的行内色（author 的 #333）在深色下会掉进背景，
+   这里按主题兜住；浅色下 #333 与 --cl-ink-mid 视觉上无差别。 */
+.cu10e60 [style*="color: rgb(51, 51, 51)"],
+.cu10e60 [style*="color:#333"],
+.cu10e60 [style*="color: #333"],
+.cu10e65 p { color: var(--cl-ink-mid) !important; }
+.cu10e65 a { color: var(--cl-primary) !important; }
+
+/* 「我的」页底部要留出 tab bar 的高度，否则最后一行被压住 */
+.cu10e60 { padding-bottom: calc(var(--cl-tabbar) + var(--cl-pad)) !important; }
+
+/* 主题切换的 Radio.Button：未选中态也要跟着主题走 */
+html .ant-radio-button-wrapper {
+  color: var(--cl-ink-mid);
+  background: var(--cl-surface);
+  border-color: var(--cl-line-strong);
+}
+html .ant-radio-button-wrapper:hover { color: var(--cl-primary); }
+html .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
+  color: var(--cl-primary);
+  background: var(--cl-primary-soft);
+  border-color: var(--cl-primary);
+}
+html .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled)::before {
+  background-color: var(--cl-primary);
+}
+
+
+/* ---------- antd v5 组件覆盖 ----------
+   用 html 前缀抬高一级特异性，压过 antd 运行时注入的
+   :where(.css-hash).ant-xxx —— 不用 !important。
+   --------------------------------------- */
+
+/* label 垂直位置：只对齐「汉字字形盒」，不对齐 label 盒。
+   实测（Range 量字形）：汉字字形在行盒里的中心比盒中心低 0.61px，
+   所以盒中心对上控件中心时，眼睛看到仍是偏下。这里补 -0.6px 把字形顶回去。
+   注意不能用 flex 居中替代：label 变 inline-flex 后盒高变化，
+   与控件的差会放大到 -2px（试过，更歪）。 */
+html .ant-form-item-label > label {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--cl-ink-mid);
+  height: auto;
+  padding-bottom: 0;
+  transform: translateY(-1.7px);
+}
+
+/* 必填标记：5px 圆点，靠 ::after + order:-1 排在文字前。
+   垂直位置同样按字形补偿：inline-block 参与基线对齐，
+   再补 -0.3px 让圆心落在汉字视觉中线。 */
+html .ant-form-item-required::before {
+  content: "" !important;
+  display: none !important;
+}
+
+html .ant-form-item-label > label.ant-form-item-required::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--cl-primary);
+  vertical-align: 2px;
+  transform: translateY(0.3px);
+  order: -1;
+  flex: none;
+}
+
+/* 输入类控件统一外形：白底 + 一圈实边，压在白卡上靠边框立起来，不靠底色 */
+html .ant-input,
+html .ant-input-affix-wrapper,
+html .ant-select .ant-select-selector,
+html .ant-picker,
+html .ant-input-number,
+html .ant-input-number-affix-wrapper {
+  border-radius: var(--cl-r-sm);
+  border-color: var(--cl-line-strong);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  transition: border-color var(--cl-dur) var(--cl-ease),
+              box-shadow var(--cl-dur) var(--cl-ease),
+              background-color var(--cl-dur) var(--cl-ease);
+}
+
+/* 控件高度统一 36px：扫一列字段时基线不跳 */
+html .ant-input:not(textarea),
+html .ant-select-single .ant-select-selector,
+html .ant-picker,
+html .ant-input-number {
+  height: 36px;
+}
+html .ant-select-single .ant-select-selector .ant-select-selection-item,
+html .ant-select-single .ant-select-selector .ant-select-selection-placeholder {
+  line-height: 34px;
+}
+html .ant-input-number { display: inline-flex; align-items: center; }
+html .ant-input-number-input { height: 34px; }
+html .ant-picker { display: inline-flex; align-items: center; }
+html .ant-picker .ant-picker-input > input { height: 34px; }
+
+/* label 与控件垂直居中：默认 label 带下内边距，控件 36 高时会错开 */
+html .ant-form-item-row { align-items: center; }
+html .ant-form-item-label { padding-bottom: 0; padding-right: 10px; }
+html .ant-form-item-control { min-width: 0; }
+
+html .ant-input::placeholder,
+html .ant-select-selection-placeholder,
+html .ant-picker-input > input::placeholder,
+html .ant-input-number-input::placeholder {
+  color: var(--cl-ink-dim);
+}
+
+html .ant-input:hover,
+html .ant-input-affix-wrapper:hover,
+html .ant-select:not(.ant-select-disabled):hover .ant-select-selector,
+html .ant-picker:hover,
+html .ant-input-number:hover {
+  border-color: var(--cl-ink-dim);
+  background: var(--cl-surface);
+}
+
+html .ant-input:focus,
+html .ant-input-focused,
+html .ant-input-affix-wrapper-focused,
+html .ant-select-focused .ant-select-selector,
+html .ant-picker-focused,
+html .ant-input-number-focused {
+  border-color: var(--cl-primary);
+  box-shadow: 0 0 0 3px var(--cl-primary-ring);
+  background: var(--cl-surface);
+}
+
+/* 数字输入：等宽 + 右对齐，方便对列 */
+html .ant-input-number-input,
+html .ant-input[type="text"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 校验失败也要比默认红更克制 */
+html .ant-form-item-has-error .ant-input,
+html .ant-form-item-has-error .ant-input-affix-wrapper,
+html .ant-form-item-has-error .ant-select .ant-select-selector,
+html .ant-form-item-has-error .ant-picker {
+  border-color: #d9534f;
+  box-shadow: 0 0 0 3px rgba(217, 83, 79, 0.12);
+}
+
+html .ant-form-item-explain-error {
+  font-size: 12px;
+  margin-top: 2px;
+  color: #c0392b;
+}
+
+/* help 文案（tab/说明）统一收小，别把行撑高 */
+html .ant-form-item-extra {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--cl-ink-dim);
+  margin-top: 4px;
+  min-height: 0;
+  padding-left: 1px;
+}
+
+/* 滚动容器内联写了 padding-bottom:50px，但 tab bar 现在是 58px，
+   不改就会压住最后一行。内联样式只能用 !important 压。
+   这个属性选择器只命中那一个滚动容器（height:100vh 布局里的 flex:1）。 */
+div[style*="flex: 1 1 0%"][style*="padding-bottom: 50px"] {
+  padding-bottom: calc(var(--cl-tabbar) + 10px) !important;
+}
+
+/* ---------- 提交区（立即创建 + 三个开关） ----------
+   原布局是 antd Space，勾选框 22px 高、label 文字 22px，但 Space 的
+   align 是 flex-start，勾选框图标 18px 落在 22px 行盒顶部，看着偏上。
+   这里统一：Space 垂直居中、勾选框与文字之间给 7px、两组之间靠 Space
+   自己的 margin-left:40px，不再额外加。 */
+html #CreateAdForm .ant-space-align-center,
+html #CreateAdForm .ant-space-align-start {
+  align-items: center !important;
+}
+
+html .ant-checkbox-wrapper {
+  align-items: center;
+  line-height: 20px;
+}
+
+html .ant-checkbox-wrapper .ant-checkbox {
+  top: 0;
+}
+
+html .ant-checkbox-wrapper .ant-checkbox + span,
+html .ant-checkbox-wrapper .ant-checkbox-label {
+  padding-inline-start: 7px;
+  padding-inline-end: 0;
+}
+
+/* 勾选框本身：方形圆角 + 未选中时用细实边，选中由 antd token 给主色 */
+html .ant-checkbox .ant-checkbox-inner {
+  border-radius: 4px;
+  border-color: var(--cl-line-strong);
+}
+
+/* 「系列条数:」「广告主ID:」这类行内标签，统一基线与间距 */
+html #CreateAdForm .ant-input-number {
+  margin-left: 7px;
+}
+
+/* 按钮 */
+html .ant-btn {
+  border-radius: var(--cl-r-sm);
+  font-weight: 550;
+  transition: all var(--cl-dur) var(--cl-ease);
+  box-shadow: none;
+}
+
+html .ant-btn-default {
+  border-color: var(--cl-line-strong);
+  color: var(--cl-ink-mid);
+  background: var(--cl-surface);
+}
+
+html .ant-btn-default:hover {
+  border-color: var(--cl-primary);
+  color: var(--cl-primary);
+  background: var(--cl-primary-soft);
+}
+
+html .ant-btn-primary {
+  background: var(--cl-primary);
+  border-color: var(--cl-primary);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(180, 83, 9, 0.28);
+}
+
+html .ant-btn-primary:not(:disabled):hover {
+  background: var(--cl-primary-hover);
+  border-color: var(--cl-primary-hover);
+  box-shadow: 0 4px 12px -4px rgba(180, 83, 9, 0.5);
+  transform: translateY(-1px);
+}
+
+html .ant-btn-primary:not(:disabled):active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+html .ant-btn-primary:disabled,
+html .ant-btn-primary[disabled] {
+  background: var(--cl-surface-sunk);
+  border-color: var(--cl-line);
+  color: var(--cl-ink-dim);
+  box-shadow: none;
+}
+
+/* 虚线按钮（添加广告） */
+html .ant-btn-dashed {
+  border-radius: var(--cl-r-md);
+  border: 1px dashed var(--cl-line-strong);
+  color: var(--cl-ink-mid);
+  background: transparent;
+  height: 40px;
+}
+
+html .ant-btn-dashed:hover {
+  border-color: var(--cl-primary);
+  color: var(--cl-primary);
+  background: var(--cl-primary-soft);
+}
+
+/* 单选 / 复选 */
+html .ant-radio-wrapper { font-size: 13px; color: var(--cl-ink-mid); }
+html .ant-radio-wrapper-checked { color: var(--cl-ink); font-weight: 550; }
+html .ant-radio-checked .ant-radio-inner {
+  border-color: var(--cl-primary);
+  background: var(--cl-primary);
+}
+
+/* 下拉面板 */
+html .ant-select-dropdown {
+  border-radius: var(--cl-r-md);
+  border: 1px solid var(--cl-line);
+  box-shadow: var(--cl-sh-lift);
+  padding: 4px;
+  background: var(--cl-surface);
+}
+
+html .ant-select-item {
+  border-radius: var(--cl-r-sm);
+  font-size: 13px;
+  transition: background-color var(--cl-dur) var(--cl-ease);
+}
+
+html .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: var(--cl-surface-sunk);
+}
+
+html .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: var(--cl-primary-soft);
+  color: var(--cl-primary);
+  font-weight: 600;
+}
+
+/* 弹框 */
+html .ant-modal-content {
+  border-radius: var(--cl-r-lg);
+  box-shadow: 0 24px 60px -20px rgba(28, 25, 23, 0.32);
+  padding: 22px 24px 18px;
+}
+
+html .ant-modal-header {
+  background: transparent;
+  margin-bottom: 14px;
+  padding: 0;
+}
+
+html .ant-modal-title {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--cl-ink);
+}
+
+html .ant-modal-mask {
+  background: rgba(28, 25, 23, 0.34);
+  backdrop-filter: blur(2px);
+}
+
+html .ant-modal-footer { margin-top: 20px; }
+
+/* 提示条 */
+html .ant-message-notice-content {
+  border-radius: var(--cl-r-pill);
+  border: 1px solid var(--cl-line);
+  box-shadow: var(--cl-sh-lift);
+  padding: 7px 16px;
+  font-size: 13px;
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+}
+
+/* 日期面板 */
+html .ant-picker-panel-container {
+  border-radius: var(--cl-r-md);
+  box-shadow: var(--cl-sh-lift);
+  border: 1px solid var(--cl-line);
+}
+
+html .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner {
+  background: var(--cl-primary);
+  border-radius: var(--cl-r-sm);
+}
+
+html .ant-picker-today-btn,
+html .ant-picker-now-btn { color: var(--cl-primary); }
+
+/* 空状态 / 灰字 */
+html .ant-empty-description { color: var(--cl-ink-dim); }
+
+/* ---------- 栅格响应式 ---------- */
+
+/* 1180 以下：列间距收紧，字段更宽 */
+@media (max-width: 1180px) {
+  html .ant-row {
+    row-gap: 10px;
+  }
+  html .ant-form-item {
+    margin-bottom: 12px;
+  }
+  ._1355teg0 { padding: 12px 14px 8px; }
+  .cu10e60 { padding: 12px; }
+}
+
+/* 900 以下：3 列压 2 列，长数字不再被挤断 */
+@media (max-width: 900px) {
+  html .ant-row > .ant-col {
+    flex: 0 0 calc(50% - 6px);
+    max-width: calc(50% - 6px);
+  }
+  ._1355teg1 h1 { font-size: 17px; }
+  ._1uqv5pv0 { padding: 14px 14px 2px; }
+  :root { --cl-tabbar: 56px; }
+}
+
+/* 760 以下：单列 */
+@media (max-width: 760px) {
+  html .ant-row > .ant-col {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+}
+
+/* ---------- 动效偏好 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --cl-dur: 0ms; }
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
