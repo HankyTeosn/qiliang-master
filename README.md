@@ -158,6 +158,6 @@ qiliang-master/
 
 ## 免责
 
-本工具通过 Meta 官方 Marketing API 操作你自己的广告账户，所有请求都带着你填的 access token 直发 `graph.facebook.com`。不采集、不上传任何数据到第三方服务器，配置与 token 只存在本机 `%APPDATA%\chuangliang-assistant`。
+本工具通过 Meta 官方 Marketing API 操作你自己的广告账户，所有请求都带着你填的 access token 直发 `graph.facebook.com`。不采集、不上传任何数据到第三方服务器，配置与 token 只存在本机 `%APPDATA%\qiliang-master`。
 
 广告投放涉及真实花费，测试时请把系列状态设为暂停、预算设小，先小批量验证再放大。
