@@ -16,7 +16,7 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 3. 加 5 张创意，每张「投放广告组」填 `40`
 4. 点「立即创建」
 
-200 个广告组按顺序切开，前 40 组挂创意 1，41–80 挂创意 2，以此类推。分组打包提交，200 组只发 5 次请求，不会把账号打到限流。
+200 个广告组按顺序切开，前 40 组挂创意 1，41–80 挂创意 2，以此类推。连续同一批创意的组打包成一次提交，200 组只提交 5 次，不会把账号打到限流。
 
 ---
 
@@ -66,11 +66,11 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 
 1. 下载 `qiliang-master-6.66-win-x64.zip`
 2. 解压到任意目录（路径别带空格更稳）
-3. 双击 `chuangliang-assistant.exe`
+3. 双击 `起量大师.exe`
 
-首次启动会在 `%APPDATA%\chuangliang-assistant` 建配置目录。在「创建」页点右上角账户下拉，添加 Facebook 账户（粘贴 access token）后即可开始，没有账号登录这一步。
+首次启动会在 `%APPDATA%\qiliang-master` 建配置目录。在「创建」页点右上角账户下拉，添加 Facebook 账户（粘贴 access token）后即可开始，没有账号登录这一步。
 
-> 目录名里的 exe 名沿用打包时的旧名，为了不破坏已装用户的配置路径，没有改名。程序界面、窗口标题、版本号都是「起量大师 6.66」。
+> 6.66 起程序名与配置目录都改为 `起量大师` / `qiliang-master`。从旧版升级需要注意：旧配置在 `%APPDATA%\chuangliang-assistant`，不会自动迁移，需要重新添加 Facebook 账户（或把旧目录里的 `config.json` 拷到新目录）。
 
 ---
 
@@ -97,7 +97,8 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 - 只支持 Meta Marketing API v24.0 及当前账户已开通的权限；没开 `pages_manage_ads` 之类的权限，对应功能会直接报 Meta 原始错误
 - 「素材增强」的 81 项 feature 名单是当前版本实测可用的集合。Meta 调整字段后需要同步
 - 按序分组一次最多 250 组，超过请分多次
-- 一次创建超过 200 个广告建议把「任务并发」调到 2 或 3，避免账号被临时限流
+- 「任务」页右上角可调并发（大任务 / 子任务）。一次创建超过 200 个广告时，建议大任务并发保持 2–3，避免账号被临时限流
+- 同一时刻只处理一批工单：点「立即创建」后本批立刻入队、界面不锁，可以继续配下一批或换账户，但下一批要等上一批跑完才真正开始
 
 ---
 
@@ -107,7 +108,7 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 
 ```
 qiliang-master-6.66/
-├── chuangliang-assistant.exe     主程序
+├── 起量大师.exe                   主程序
 ├── resources/
 │   ├── app/                      应用代码，可直接覆盖升级
 │   │   ├── package.json

@@ -86495,10 +86495,42 @@ function Create() {
           }
           console.log("values:", values);
           setIsLoading(true);
+          values = Object.assign({}, values, {
+            adCreatives: (values.adCreatives || []).map(function (c0) { return Object.assign({}, c0); })
+          });
+          let __clTokEarly = "";
+          try {
+            const aE0 = window.facebookStore && window.facebookStore.getFacebookAccount ? await window.facebookStore.getFacebookAccount() : null;
+            __clTokEarly = aE0 && aE0.accessToken ? String(aE0.accessToken) : "";
+          } catch (eE0) { __clTokEarly = ""; }
+          const __clTokFrozen = __clTokEarly;
+          const __clTotP = Math.max(1, Math.min(250, parseInt(values.adsetCount, 10) || 1));
+          let __clSumP = 0;
+          const __clCardsP = values.adCreatives || [];
+          for (let pi = 0; pi < __clCardsP.length; pi++) {
+            const np = parseInt(__clCardsP[pi] && __clCardsP[pi].adsetTake, 10);
+            if (np > 0) __clSumP += np;
+          }
+          if (__clSumP > __clTotP) {
+            message.error({ content: "按序分组总数 " + __clSumP + " 超过广告组数量 " + __clTotP + "，请调小各创意的分组数", duration: 5 });
+            setIsLoading(false);
+            return;
+          }
+          if (__clSumP > 0) {
+            for (let pi = 0; pi < __clCardsP.length; pi++) {
+              if (!(parseInt(__clCardsP[pi] && __clCardsP[pi].adsetTake, 10) > 0)) {
+                message.error({ content: "已开启按序分组，但第 " + (pi + 1) + " 张创意没填分组数。按序分组要求每张卡片都填，不能和手选混用", duration: 6 });
+                setIsLoading(false);
+                return;
+              }
+            }
+          }
+          if (!window.__clQ) window.__clQ = Promise.resolve();
+          window.__clQ = window.__clQ.then(async () => {
           try {
             const creativeIds = [];
             const __clMat = [];
-            let __clTokCache2 = null;
+            let __clTokCache2 = __clTokFrozen;
             async function __clToken2() {
               if (__clTokCache2 !== null) return __clTokCache2;
               try {
@@ -86533,7 +86565,7 @@ function Create() {
               let __clDone = 0;
               let __clErr = null;
               const __clUpCache = {};
-              let __clTokCache = null;
+              let __clTokCache = __clTokFrozen;
               async function __clToken() {
                 if (__clTokCache !== null) return __clTokCache;
                 try {
@@ -86571,6 +86603,12 @@ function Create() {
                 if (!__clUpCache[__ck]) {
                   __clUpCache[__ck] = (async function () {
                     if (it.localKind === "image") {
+                      const tkI = await __clToken();
+                      if (tkI && window.__cl && window.__cl.uploadImageTok) {
+                        const rI = await window.__cl.uploadImageTok(values.accountId, it.localFile, tkI);
+                        if (rI && rI.ok && rI.hash) return rI.hash;
+                        throw new Error((rI && rI.message) || "图片上传失败");
+                      }
                       const rU = await window.sdk.uploadImage(values.accountId, it.localFile);
                       if (rU && rU.code === "SUCCESS" && rU.data && rU.data.hash) return rU.data.hash;
                       throw new Error((rU && rU.message) || "图片上传失败");
@@ -86673,7 +86711,15 @@ function Create() {
                 while (count < 40) {
                   count++;
                   let thumb = null;
-                  try { thumb = await window.sdk.getVideoThumbnailUrl(item.value); } catch (eTH) { thumb = null; }
+                  const tkV = await __clToken();
+                  try {
+                    if (tkV && window.__cl && window.__cl.getVideoThumbTok) {
+                      const rV = await window.__cl.getVideoThumbTok(item.value, tkV);
+                      if (rV && rV.ok && rV.picture) thumb = { code: "SUCCESS", data: { picture: rV.picture } };
+                    } else {
+                      thumb = await window.sdk.getVideoThumbnailUrl(item.value);
+                    }
+                  } catch (eTH) { thumb = null; }
                   if (thumb && thumb.code === "SUCCESS" && thumb.data && typeof thumb.data.picture === "string" && thumb.data.picture) {
                     thumbUrl = thumb.data.picture;
                     break;
@@ -86793,29 +86839,8 @@ function Create() {
                 }
                 let __clBuilt = 0;
                 const __clName9 = String(values.campaignName || "").trim();
-                for (const seg9 of __clSeg) {
-                  if (!seg9.ids.length) continue;
-                  if (!camp9 && __clBuilt > 0) {
-                    try {
-                      let r9 = null;
-                      if (window.__cl && window.__cl.claimCampaign) {
-                        r9 = await window.__cl.claimCampaign({ name: __clName9, timeoutMs: 180000 });
-                      }
-                      if (!(r9 && r9.ok && r9.id) && window.__cl && window.__cl.findCampaign) {
-                        for (let w9 = 0; w9 < 60; w9++) {
-                          r9 = await window.__cl.findCampaign({ name: __clName9, sinceAt: __clT0 });
-                          if (r9 && r9.ok && r9.id) break;
-                          r9 = null;
-                          await sleep(500);
-                        }
-                      }
-                      if (r9 && r9.ok && r9.id) camp9 = String(r9.id);
-                    } catch (e9) { console.log("[group-split] 取系列id失败", e9); }
-                    if (!camp9) {
-                      console.log("[group-split] 未取到系列id，剩下的组各自新建系列，一组都不会丢");
-                      message.warning({ content: "没能接上同一条系列，剩下的广告组会各自新建系列（一组都不会丢），可在广告后台按系列名合并", duration: 8 });
-                    }
-                  }
+                const __clTodo = __clSeg.filter(function (sg9) { return sg9.ids.length > 0; });
+                const __clSubmit9 = async function (seg9) {
                   const v9 = Object.assign({}, values, { adsetCount: seg9.n });
                   if (camp9) {
                     v9.campaignSelection = "useExisting";
@@ -86836,17 +86861,49 @@ function Create() {
                   } catch (err) {
                     console.log(`序列${i + 1} 组${seg9.from}-${seg9.to}报错`, err.message);
                   }
-                  await sleep(600);
+                };
+                if (__clTodo.length) {
+                  if (camp9) {
+                    console.log(`[group-split] 已指定系列 ${camp9}，${__clTodo.length} 段按序提交`);
+                    for (const sg9 of __clTodo) { await __clSubmit9(sg9); }
+                  } else {
+                    await __clSubmit9(__clTodo[0]);
+                    try {
+                      let r9 = null;
+                      if (window.__cl && window.__cl.claimCampaign) {
+                        r9 = await window.__cl.claimCampaign({ name: __clName9, timeoutMs: 180000 });
+                      }
+                      if (!(r9 && r9.ok && r9.id) && window.__cl && window.__cl.findCampaign) {
+                        for (let w9 = 0; w9 < 60; w9++) {
+                          r9 = await window.__cl.findCampaign({ name: __clName9, sinceAt: __clT0 });
+                          if (r9 && r9.ok && r9.id) break;
+                          r9 = null;
+                          await sleep(500);
+                        }
+                      }
+                      if (r9 && r9.ok && r9.id) camp9 = String(r9.id);
+                    } catch (e9) { console.log("[group-split] 取系列id失败", e9); }
+                    if (!camp9) {
+                      console.log("[group-split] 未取到系列id，剩下的组各自新建系列，一组都不会丢");
+                      message.warning({ content: "没能接上同一条系列，剩下的广告组会各自新建系列（一组都不会丢），可在广告后台按系列名合并", duration: 8 });
+                    }
+                    const __clRest = __clTodo.slice(1);
+                    if (__clRest.length) {
+                      console.log(`[group-split] 剩余 ${__clRest.length} 段按序提交`);
+                      for (const sg9 of __clRest) { await __clSubmit9(sg9); }
+                    }
+                  }
                 }
               }
             }
-            modal.success({ title: "提示", content: `已添加到任务，您可继续创建广告` });
+            console.log("本批已全部入队完成");
           } catch (err) {
             console.dir(err);
             modal.error({ title: "提示", content: `发生未知的错误：${err.message}` });
-          } finally {
-            setIsLoading(false);
           }
+          });
+          setIsLoading(false);
+          message.success("已加入队列，正在按顺序执行；可以继续创建下一批，或直接切换账户");
         },
         children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(SectionTitle, { children: "广告设置" }),
@@ -87209,7 +87266,7 @@ const statusTextMap = {
   [TaskStatus.FAILED]: "发布失败"
 };
 function Tasks() {
-  const { modal } = App$1.useApp();
+  const { message, modal } = App$1.useApp();
   const columns = [
     {
       title: "创建时间",
@@ -87274,6 +87331,33 @@ function Tasks() {
   const [TaskSettingForm] = Form2.useForm();
   const [isTaskSettingModalOpen, setIsTaskSettingModalOpen] = reactExports.useState(false);
   const [tasks, setTasks] = reactExports.useState([]);
+  const [concT, setConcT] = reactExports.useState(null);
+  const [concS, setConcS] = reactExports.useState(null);
+  const [concBusy, setConcBusy] = reactExports.useState(false);
+  reactExports.useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const c = window.__cl && window.__cl.getConcurrency ? await window.__cl.getConcurrency() : null;
+        if (alive && c) { setConcT(c.task); setConcS(c.sub); }
+      } catch (eC) {}
+    })();
+    return () => { alive = false; };
+  }, []);
+  async function applyConc() {
+    if (!window.__cl || !window.__cl.setConcurrency) return;
+    setConcBusy(true);
+    try {
+      const r = await window.__cl.setConcurrency(concT, concS);
+      if (r && r.ok) {
+        setConcT(r.task); setConcS(r.sub);
+        message.success("并发已生效：大任务 " + r.task + "，子任务 " + r.sub);
+      } else {
+        message.error("保存并发失败：" + ((r && r.message) || "未知原因"));
+      }
+    } catch (eA) { message.error("保存并发失败：" + eA.message); }
+    finally { setConcBusy(false); }
+  }
   reactExports.useEffect(() => {
     const timer = setInterval(() => {
       getTasks();
@@ -87290,6 +87374,30 @@ function Tasks() {
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: container, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: header, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "任务列表" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { color: "#888", fontSize: 12 }, children: "并发" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(TypedInputNumber, {
+          size: "small",
+          style: { width: 68 },
+          min: 1,
+          max: 50,
+          precision: 0,
+          value: concT,
+          placeholder: "大任务",
+          onChange: (v) => setConcT(v)
+        }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(TypedInputNumber, {
+          size: "small",
+          style: { width: 68 },
+          min: 1,
+          max: 200,
+          precision: 0,
+          value: concS,
+          placeholder: "子任务",
+          onChange: (v) => setConcS(v)
+        }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Button$1, { size: "small", loading: concBusy, onClick: applyConc, children: "应用" })
+      ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(
         Button$1,
         {

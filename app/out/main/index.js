@@ -1,5 +1,5 @@
 // ============================================================
-// chuangliang-assistant bootstrap shim  (v1 稳定版)
+// qiliang-master bootstrap shim  (v1 稳定版)
 //
 // 修复 1 —— 启动即崩/弹「检查版本更新失败：Protocol "https:" not supported」
 //   根因：系统只设了 HTTPS_PROXY 没设 HTTP_PROXY。
@@ -127,6 +127,8 @@ el.ipcMain.handle("__cl:takeClonePayload", function (e) {
 // ============================================================
 const _https = require("https");
 
+
+
 el.ipcMain.handle("__cl:graphGet", function (e, opts) {
   return new Promise(function (resolve) {
     let url;
@@ -172,7 +174,7 @@ if (process.env.CL_NETLOG === "1") {
     const _os2 = require("os");
     const _path2 = require("path");
     const _zlib = require("zlib");
-    const _logPath = _path2.join(_os2.homedir(), "AppData", "Roaming", "chuangliang-assistant", "cl-net.log");
+    const _logPath = _path2.join(_os2.homedir(), "AppData", "Roaming", "qiliang-master", "cl-net.log");
     function _w(tag, s) {
       try { _fs2.appendFileSync(_logPath, "[" + new Date().toISOString() + "] [" + tag + "] " + s + "\n"); } catch (e) {}
     }
@@ -834,5 +836,139 @@ el.ipcMain.handle("__cl:setCreativeEnhance", async function (e, opts) {
 });
 
 
+
+
+
+
+
+
+
+
+
+
+// ==== 并发数可配置（QCONC）====
+// 为什么要在这里动手：
+//   index.jsc 里两个 PQueue 的并发是写死的 —— taskQueue({concurrency:3})、
+//   subTaskQueue({concurrency:50})。%APPDATA%\qiliang-master\app.json 里
+//   的 taskConcurrency / subTaskConcurrency 根本没被读取（实测改成 1 / 7 / 8，
+//   两个队列还是 3 和 50）。做法：p-queue 构造时（node_modules\p-queue\dist\
+//   index.js 里挂了一行 globalThis.__clOnQueue 回调）按构造参数认出队列，
+//   再用 setter 把并发改成配置值。
+const __qFile = _path.join(process.env.APPDATA || process.env.HOME || ".", "qiliang-master", "app.json");
+// 默认值刻意取 index.jsc 里的硬编码值（3 / 50），保证「没配置过」时行为跟旧版
+// 一模一样。只认 clConcurrency 这个新键；app.json 里原有的 taskConcurrency /
+// subTaskConcurrency 是从来没被读取过的遗留字段，不能拿来做默认 —— 那里写的是 2，
+// 一读就会把 subTaskQueue 从 50 拖到 2，反而更慢。
+const __qCfg = { taskConcurrency: 3, subTaskConcurrency: 50 };
+try {
+  const j0 = JSON.parse(_fs.readFileSync(__qFile, "utf8"));
+  const cc = j0 && j0.clConcurrency;
+  const t0 = Number(cc && cc.task);
+  const s0 = Number(cc && cc.sub);
+  if (t0 >= 1 && t0 <= 50) __qCfg.taskConcurrency = Math.floor(t0);
+  if (s0 >= 1 && s0 <= 200) __qCfg.subTaskConcurrency = Math.floor(s0);
+} catch (e) {}
+
+const __qList = [];
+globalThis.__clOnQueue = function (inst, options) {
+  try {
+    const c = options && Number(options.concurrency);
+    if (c === 3) {
+      __qList.push({ kind: "task", inst: inst });
+      setImmediate(function () { try { inst.concurrency = __qCfg.taskConcurrency; } catch (e) {} });
+    } else if (c === 50) {
+      __qList.push({ kind: "sub", inst: inst });
+      setImmediate(function () { try { inst.concurrency = __qCfg.subTaskConcurrency; } catch (e) {} });
+    }
+  } catch (e) {}
+};
+
+// ===== P34: 带 token 的素材上传，不依赖 sdk.init 的全局状态 =====
+el.ipcMain.handle("__cl:uploadImageTok", async function (e, o) {
+  const acc = String((o && o.accountId) || "").trim().replace(/^act_/, "");
+  const tk = String((o && o.token) || "");
+  const fp = String((o && o.filePath) || "");
+  if (!acc) return { ok: false, message: "缺少广告账户ID" };
+  if (!tk) return { ok: false, message: "缺少访问令牌" };
+  if (!fp) return { ok: false, message: "缺少文件路径" };
+  let buf;
+  try { buf = _fs.readFileSync(fp); } catch (err) { return { ok: false, message: "读取文件失败：" + String((err && err.message) || err) }; }
+  let name = "image";
+  try { name = _path.basename(fp) || "image"; } catch (e0) { name = "image"; }
+  let m;
+  try { const f = {}; f.access_token = tk; f[name] = { __file: true, name: name, buf: buf }; m = __clMultipart(f); } catch (err) { return { ok: false, message: "构造请求失败：" + String((err && err.message) || err) }; }
+  const r = await __clGraphPost("act_" + acc + "/adimages", m.body, m.boundary);
+  if (!r || !r.ok) return { ok: false, message: (r && r.message) || "上传失败", raw: (r && r.raw) || null };
+  const body = r.body || {};
+  let hash = "";
+  try {
+    const imgs = body.images || {};
+    const keys = Object.keys(imgs);
+    if (keys.length) hash = String((imgs[keys[0]] || {}).hash || "");
+    if (!hash && body.hash) hash = String(body.hash);
+  } catch (e1) {}
+  if (!hash) return { ok: false, message: "上传返回里没有 image hash", raw: r.raw };
+  return { ok: true, hash: hash };
+});
+
+el.ipcMain.handle("__cl:getVideoThumbTok", async function (e, o) {
+  const vid = String((o && o.videoId) || "").trim();
+  const tk = String((o && o.token) || "");
+  if (!vid) return { ok: false, message: "缺少视频ID" };
+  if (!tk) return { ok: false, message: "缺少访问令牌" };
+  const pathStr = encodeURIComponent(vid) + "?fields=picture&access_token=" + encodeURIComponent(tk);
+  const url = "https://graph.facebook.com/v24.0/" + pathStr;
+  return await new Promise(function (resolve) {
+    let req;
+    try {
+      req = _https.request(url, { method: "GET", timeout: 30000 }, function (res) {
+        let b = "";
+        res.setEncoding("utf8");
+        res.on("data", function (c) { b += c; });
+        res.on("end", function () {
+          let j = null;
+          try { j = JSON.parse(b); } catch (e2) {}
+          if (!j) return resolve({ ok: false, status: res.statusCode, message: "返回不是 JSON", raw: String(b).slice(0, 300) });
+          if (j.error) return resolve({ ok: false, status: res.statusCode, message: String(j.error.message || "请求失败"), code: j.error.code || null });
+          resolve({ ok: true, status: res.statusCode, picture: j.picture ? String(j.picture) : "" });
+        });
+      });
+    } catch (err) { return resolve({ ok: false, message: String((err && err.message) || err) }); }
+    req.on("timeout", function () { req.destroy(new Error("取缩略图超时")); });
+    req.on("error", function (err) { resolve({ ok: false, message: String((err && err.message) || err) }); });
+    req.end();
+  });
+});
+// ===== /P34 =====
+
+el.ipcMain.handle("__cl:getConc", function () {
+  return {
+    task: __qCfg.taskConcurrency,
+    sub: __qCfg.subTaskConcurrency,
+    live: __qList.map(function (x) { return { kind: x.kind, c: x.inst.concurrency, pending: x.inst.pending, size: x.inst.size }; })
+  };
+});
+
+el.ipcMain.handle("__cl:setConc", function (e, o) {
+  const t = Math.max(1, Math.min(50, Math.floor(Number(o && o.task) || __qCfg.taskConcurrency)));
+  const u = Math.max(1, Math.min(200, Math.floor(Number(o && o.sub) || __qCfg.subTaskConcurrency)));
+  __qCfg.taskConcurrency = t;
+  __qCfg.subTaskConcurrency = u;
+  let wrote = false;
+  try {
+    let j = {};
+    try { j = JSON.parse(_fs.readFileSync(__qFile, "utf8")) || {}; } catch (e0) {}
+    // 写新键 clConcurrency；遗留的 taskConcurrency / subTaskConcurrency 原样留着不动
+    j.clConcurrency = { task: t, sub: u };
+    if (j.updateEnabled === undefined) j.updateEnabled = false;
+    _fs.writeFileSync(__qFile, JSON.stringify(j, null, 2), "utf8");
+    wrote = true;
+  } catch (e) {}
+  for (const x of __qList) {
+    try { x.inst.concurrency = x.kind === "task" ? t : u; } catch (e) {}
+  }
+  return { ok: wrote, task: t, sub: u };
+});
+// ==== /并发数可配置 ====
 
 require("./index.jsc");

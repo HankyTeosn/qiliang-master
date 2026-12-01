@@ -25,6 +25,14 @@ try {
       return ipcRenderer.invoke("__cl:createCreative", {
         accountId: accountId, token: token, kind: kind, body: body, mode: mode, multiMode: multiMode
       });
+    },
+    getConcurrency: function () { return ipcRenderer.invoke("__cl:getConc"); },
+    setConcurrency: function (task, sub) { return ipcRenderer.invoke("__cl:setConc", { task: task, sub: sub }); },
+    uploadImageTok: function (accountId, filePath, token) {
+      return ipcRenderer.invoke("__cl:uploadImageTok", { accountId: accountId, filePath: filePath, token: token });
+    },
+    getVideoThumbTok: function (videoId, token) {
+      return ipcRenderer.invoke("__cl:getVideoThumbTok", { videoId: videoId, token: token });
     }
   });
 } catch (e) {}
