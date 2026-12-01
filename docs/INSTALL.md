@@ -48,9 +48,11 @@ node --check out\renderer\assets\index-W9QHP0yw.js
 
 ## 首次配置
 
-### 1. 登录
+### 1. 添加 Facebook 账户
 
-启动后进「我的」页，用授权账号登录。登录态存在本机 `%APPDATA%\chuangliang-assistant\config.json`。
+程序没有账号登录这一步，启动就能直接用。第一次用需要在「创建」页右上角的账户下拉里添加一个 Facebook 账户：把带 `ads_management` 权限的 access token 粘进去。
+
+账户信息存在本机 `%APPDATA%\chuangliang-assistant\config.json`，之后启动会自动带出来。
 
 ### 2. 选 Facebook 账户
 
@@ -84,9 +86,9 @@ GET /me/accounts?fields=id,name,access_token,tasks
 
 | 内容 | 路径 |
 |---|---|
-| 配置、登录态、FB token | `%APPDATA%\chuangliang-assistant\config.json` |
+| 配置、FB 账户与 token | `%APPDATA%\chuangliang-assistant\config.json` |
 | 任务记录 | `%APPDATA%\chuangliang-assistant\tasks.json` |
-| 应用设置 | `%APPDATA%\chuangliang-assistant\app.json` |
+| 应用设置（含主题） | `%APPDATA%\chuangliang-assistant\app.json` |
 | 日志 | `%APPDATA%\chuangliang-assistant\logs\` |
 
 卸载或迁移时把这几个 json 拷走，重装后放回同路径即可。
@@ -95,13 +97,15 @@ GET /me/accounts?fields=id,name,access_token,tasks
 
 ## 升级
 
-覆盖 `resources/app/` 目录即可，`%APPDATA%` 里的配置不动。
+覆盖 `resources/app/out/` 目录即可，`%APPDATA%` 里的配置不动。
 
 因为 6.66 改的是应用代码而不是 Electron 本体，升级不需要重下 200 MB 的运行时：
 
 1. 关掉程序
-2. 用新版的 `resources/app/` 整个替换旧目录下的同名目录
+2. 用新版的 `resources/app/out/` 整个替换旧目录下的同名目录
 3. 重新启动
+
+如果新版还改了 `resources/app/node_modules/` 或 `package.json`，那就把整个 `resources/app/` 换掉。
 
 ---
 

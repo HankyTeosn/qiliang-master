@@ -81888,48 +81888,52 @@ var row = "cu10e62";
 var label = "cu10e63";
 var value = "cu10e64";
 var avatarWrap = "cu10e65";
-function Me() {
-  const navigate = useNavigate();
-  const authStore = useAuthStore();
-  const [__clTheme, __clSetTheme] = reactExports.useState(function () {
-    try { return localStorage.getItem("cl.theme") === "dark" ? "dark" : "light"; } catch (eTH) { return "light"; }
+function ClThemeSwitch() {
+  const [th, setTh] = reactExports.useState(function () {
+    try { return localStorage.getItem("cl.theme") === "dark" ? "dark" : "light"; } catch (eTh0) { return "light"; }
   });
-  const [infoGroups, setInfoGroups] = reactExports.useState([
-    {
-      title: "软件信息",
-      items: [{ label: "版本号", value: P26_VERSION }]
-    }
-  ]);
-  async function logout() {
-    localStorage.removeItem("accessToken");
-    window.loginStore.delAccessToken();
-    navigate("/auth");
-  }
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(Radio.Group, { size: "small", value: th, onChange: function (eTh1) {
+    var vTh = eTh1.target.value;
+    setTh(vTh);
+    try { localStorage.setItem("cl.theme", vTh); } catch (eTh2) {}
+    document.documentElement.setAttribute("data-cl-theme", vTh);
+    setTimeout(function () { location.reload(); }, 220);
+  }, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx(Radio.Button, { value: "light", children: "浅色" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(Radio.Button, { value: "dark", children: "深色" })
+  ] });
+}
+function About() {
+  const rows = [
+    { label: "产品名称", value: "起量大师 · Qiliang Master" },
+    { label: "版本号", value: P26_VERSION },
+    { label: "作者", value: "HankyTeosn" },
+    { label: "许可协议", value: "MIT License" },
+    { label: "开源仓库", value: "github.com/HankyTeosn/qiliang-master" },
+    { label: "问题反馈", value: "github.com/HankyTeosn/qiliang-master/issues" }
+  ];
+  const notes = [
+    "本工具基于 Electron + React + Ant Design 构建，通过 Meta 官方 Marketing API 操作你自己的广告账户。",
+    "所有请求由本机直发 graph.facebook.com；配置与访问令牌仅保存在本机，不上传任何数据到第三方服务器。",
+    "本项目与 Meta Platforms, Inc. 无隶属或背书关系；Facebook、Instagram、Meta 是其各自所有者的商标。",
+    "第三方组件：Electron (MIT) · React (MIT) · Ant Design (MIT)",
+    "© " + (new Date()).getFullYear() + " HankyTeosn · 以 MIT 许可发布"
+  ];
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: container$1, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: avatarWrap, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(Avatar, { size: 64, icon: /* @__PURE__ */ jsxRuntimeExports.jsx(RefIcon, {}) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { style: { marginTop: 12 }, children: "我的资料" })
+      /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: logo, alt: "起量大师", style: { width: 64, height: 64, borderRadius: 14 } }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { style: { marginTop: 12 }, children: "起量大师" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { style: { margin: 0, fontSize: 13, opacity: 0.65 }, children: "Meta 广告批量投放工具 · v" + P26_VERSION })
     ] }),
-    infoGroups.map((group, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: section, children: group.items.map((item, j) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: row, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: label, children: item.label }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: value, children: item.value })
-    ] }, j)) }, i)),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: section, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: row, children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: label, children: "界面主题" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(Radio.Group, { size: "small", value: __clTheme, onChange: function (eTh2) {
-          var vTh = eTh2.target.value;
-          __clSetTheme(vTh);
-          try { localStorage.setItem("cl.theme", vTh); } catch (eTh3) {}
-          document.documentElement.setAttribute("data-cl-theme", vTh);
-          setTimeout(function () { location.reload(); }, 220);
-        }, children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(Radio.Button, { value: "light", children: "浅色" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(Radio.Button, { value: "dark", children: "深色" })
-        ] })
-      ] })
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx(Button$1, { size: "large", block: true, onClick: logout, children: "退出登录" })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: section, children: rows.map(function (r, i) {
+      return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: row, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: label, children: r.label }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: value, children: r.value })
+      ] }, i);
+    }) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: section, children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { padding: "14px 18px", fontSize: 12.5, lineHeight: 1.9, opacity: 0.72 }, children: notes.map(function (n, i) {
+      return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { marginTop: i === 0 ? 0 : 8 }, children: n }, i);
+    }) }) }),
   ] });
 }
 var sectionTitle = "_1ezefy90";
@@ -85233,12 +85237,23 @@ function AccountSelector(props) {
   }, [props.defaultFacebookAccountId]);
   const fetchAccounts = async () => {
     const accessToken = localStorage.getItem("accessToken");
-    if (!accessToken) return;
-    console.log("accessToken:", accessToken);
-    const res = await list();
-    console.log("fetchAccounts res:", res);
-    if (res.data.code === "SUCCESS") {
-      const listData = Array.isArray(res.data.data) ? res.data.data : [];
+    let listData = [];
+    if (accessToken) {
+      try {
+        const res = await list();
+        if (res && res.data && res.data.code === "SUCCESS") {
+          listData = Array.isArray(res.data.data) ? res.data.data : [];
+        }
+      } catch (eFA) {}
+    }
+    if (!listData.length) {
+      try {
+        const localAcc = window.facebookStore && window.facebookStore.getFacebookAccount ? await window.facebookStore.getFacebookAccount() : null;
+        const la = localAcc && (localAcc.account || localAcc);
+        if (la && la.accountId && la.accessToken) listData = [la];
+      } catch (eFB) {}
+    }
+    if (true) {
       setAccounts(listData);
       if (listData.length && !selectedId) {
         try {
@@ -85263,8 +85278,6 @@ function AccountSelector(props) {
         } catch (e6) {
         }
       }
-    } else {
-      message.error("获取账户列表失败：" + res.data.message);
     }
   };
   reactExports.useEffect(() => {
@@ -86425,6 +86438,7 @@ function Create() {
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "创建 Facebook 广告" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 12 }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(ClThemeSwitch, {}),
         /* @__PURE__ */ jsxRuntimeExports.jsx(Button$1, { onClick: async () => {
           try {
             if (!window.__cl || !window.__cl.cloneWindow) {
@@ -87429,10 +87443,10 @@ function App() {
       children: /* @__PURE__ */ jsxRuntimeExports.jsx(Tasks, {})
     },
     {
-      key: "me",
-      label: "我的",
-      icon: /* @__PURE__ */ jsxRuntimeExports.jsx(RefIcon, {}),
-      children: /* @__PURE__ */ jsxRuntimeExports.jsx(Me, {})
+      key: "about",
+      label: "关于",
+      icon: /* @__PURE__ */ jsxRuntimeExports.jsx(RefIcon$E, {}),
+      children: /* @__PURE__ */ jsxRuntimeExports.jsx(About, {})
     }
   ];
   return /* @__PURE__ */ jsxRuntimeExports.jsx(MyTabs, { activeKey, onChange: setActiveKey, items, destroyOnHidden: false });
@@ -87547,8 +87561,8 @@ const router = createHashRouter([
     element: /* @__PURE__ */ jsxRuntimeExports.jsx(App, {})
   },
   {
-    path: "/auth",
-    element: /* @__PURE__ */ jsxRuntimeExports.jsx(Auth, {})
+    path: "*",
+    element: /* @__PURE__ */ jsxRuntimeExports.jsx(App, {})
   }
 ]);
 try {

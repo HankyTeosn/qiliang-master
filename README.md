@@ -55,6 +55,8 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 - 投放地区、设备平台、年龄、性别、语言、版位控制
 - 追踪参数（url_tags）
 - 任务队列、并发数可调、逐条进度
+- 浅色 / 深色主题，顶栏右上角直接切，选择记在本机
+- 「关于」页放版本、作者、许可、仓库地址与反馈入口
 
 ---
 
@@ -66,7 +68,7 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 2. 解压到任意目录（路径别带空格更稳）
 3. 双击 `chuangliang-assistant.exe`
 
-首次启动会在 `%APPDATA%\chuangliang-assistant` 建配置目录。登录后填 Facebook 广告账户编号即可开始。
+首次启动会在 `%APPDATA%\chuangliang-assistant` 建配置目录。在「创建」页点右上角账户下拉，添加 Facebook 账户（粘贴 access token）后即可开始，没有账号登录这一步。
 
 > 目录名里的 exe 名沿用打包时的旧名，为了不破坏已装用户的配置路径，没有改名。程序界面、窗口标题、版本号都是「起量大师 6.66」。
 
@@ -106,14 +108,18 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 ```
 qiliang-master-6.66/
 ├── chuangliang-assistant.exe     主程序
-├── resources/app/                应用代码
-│   ├── package.json
-│   └── out/
-│       ├── main/                 主进程（Graph 直发、分片上传、系列 id 认领）
-│       ├── preload/              桥接白名单
-│       └── renderer/             界面
+├── resources/
+│   ├── app/                      应用代码，可直接覆盖升级
+│   │   ├── package.json
+│   │   ├── node_modules/         运行时依赖（axios、electron-conf、electron-log 等）
+│   │   └── out/
+│   │       ├── main/             主进程（Graph 直发、分片上传、系列 id 认领）
+│   │       ├── preload/          桥接白名单
+│   │       └── renderer/         界面
+│   └── app-update.yml
 ├── *.dll / *.pak / locales/      Electron 运行时
-└── README.md
+├── README.md
+└── LICENSE
 ```
 
 本仓库（只放应用代码，不放 350 MB 的 Electron 运行时）：
@@ -129,7 +135,7 @@ qiliang-master/
 └── LICENSE
 ```
 
-要拿到能直接双击运行的完整包，去 [Releases](https://github.com/HankyTeosn/qiliang-master/releases) 下 `qiliang-master-6.66-win-x64.zip`（约 130 MB）。仓库里的 `app/` 可以直接覆盖到已有安装的 `resources/app/` 上升级，不需要重下运行时。
+要拿到能直接双击运行的完整包，去 [Releases](https://github.com/HankyTeosn/qiliang-master/releases) 下 `qiliang-master-6.66-win-x64.zip`（约 130 MB）。仓库里的 `app/out/` 可以直接覆盖到已有安装的 `resources/app/out/` 上升级，不需要重下运行时。
 
 ---
 
