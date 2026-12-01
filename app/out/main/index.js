@@ -127,6 +127,68 @@ el.ipcMain.handle("__cl:takeClonePayload", function (e) {
 // ============================================================
 const _https = require("https");
 
+// ============================================================
+// P47：拦掉上报用量的死接口 employees/reportUsage。
+// 它要平台登录态，登录在 6.66 已整体删掉，所以每次都拿回
+// {"code":"AUTH_NO_TOKEN"}：一句噪音，还白出一次网。
+// 在上报这一层就地短路，回它原本就会收到的那个响应，
+// jsc 内部的 promise 照常 resolve，行为与断网前一致。
+// 注意：getLatestVersion 不能拦 —— 启动时要真的应答才继续。
+// ============================================================
+(function () {
+  const _EE47 = require("events").EventEmitter;
+  function _hit47(a) {
+    let host = "", path = "";
+    try {
+      if (typeof a === "string") { const u = new URL(a); host = u.host; path = u.pathname || ""; }
+      else if (a && a.href) { const u = new URL(a.href); host = u.host; path = u.pathname || ""; }
+      else if (a && typeof a === "object") { host = String(a.host || a.hostname || ""); path = String(a.path || ""); }
+    } catch (e) { return false; }
+    return /(^|\.)clkjgw\.com$/i.test(host) && /reportUsage/i.test(path);
+  }
+  function _fake47() {
+    const req = new _EE47();
+    let done = false;
+    req.write = function () { return true; };
+    req.setHeader = function () {};
+    req.setTimeout = function () {};
+    req.abort = function () {};
+    req.destroy = function () {};
+    req.end = function () {
+      if (done) return req;
+      done = true;
+      setImmediate(function () {
+        const res = new _EE47();
+        res.statusCode = 200;
+        res.headers = { "content-type": "application/json" };
+        res.setEncoding = function () {};
+        res.pause = function () {};
+        res.resume = function () {};
+        req.emit("response", res);
+        setImmediate(function () {
+          try {
+            res.emit("data", '{"code":"AUTH_NO_TOKEN","message":"未携带身份认证令牌"}');
+            res.emit("end");
+          } catch (e) {}
+        });
+      });
+      return req;
+    };
+    return req;
+  }
+  function _wrap47(fn) {
+    return function (a, b, c) {
+      if (!_hit47(a)) return fn.apply(this, arguments);
+      const req = _fake47();
+      const cb = typeof b === "function" ? b : (typeof c === "function" ? c : null);
+      if (cb) req.once("response", cb);
+      return req;
+    };
+  }
+  _https.request = _wrap47(_https.request);
+  _https.get = _wrap47(_https.get);
+})();
+
 
 
 el.ipcMain.handle("__cl:graphGet", function (e, opts) {
@@ -212,7 +274,7 @@ if (process.env.CL_NETLOG === "1") {
             try {
               if (chunk && bodyPreview.length < 3000) {
                 const str = Buffer.isBuffer(chunk) ? chunk.toString("latin1") : String(chunk);
-                bodyPreview += str.replace(/(access_token"[^"]*")[^"]*/gi, "$1<redacted>");
+                bodyPreview += str.replace(/(access_token"[^"]*")[^"]*/gi, "$1<redacted>").replace(/(EAA[A-Za-z0-9]{40,})/g, "<redacted>");
               }
             } catch (e) {}
             return _ow.apply(this, arguments);

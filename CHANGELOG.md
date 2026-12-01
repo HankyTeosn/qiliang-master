@@ -33,6 +33,17 @@
 - **账户下拉的操作全部本地化**
   列表读本地库、删除直接清本地、「设为默认」只改 `defaultId`、账户改名走 Graph `/me` 后写回本地。原来的 `/facebook-accounts/list`、`/remove`、`/update`、`/employees/setDefaultFacebookAccountId` 全部不再调用。
 
+### 视频
+
+- **修复：视频创意点创建报 `__clToken is not defined`**
+  取视频缩略图那行调用了 `__clToken()`，而这个函数定义在按序分配的分支块里，视频分支跑在块外，作用域拿不到。图片和现有帖子两条路径不经过这里，所以只有视频会炸。
+  改用外层同功能的 `__clToken2()`，冻结 token 的逻辑不变。
+
+### 平台接口
+
+- **拦掉上报用量的死接口**：`index.jsc` 每建完一批还会打 `POST /api/v1/openapi/employees/reportUsage`，要平台登录态，登录删掉后每次都拿回 `AUTH_NO_TOKEN`。现在在 `https` 层就地短路，回它原本就会收到的那个响应，不再出网。创建流程与广告本身不受影响。
+- 版本检查 `getLatestVersion` 保持原样：启动时要真实应答才继续，不能拦。
+
 ### 界面
 
 - **「我的」页删除**，底部改成「创建 / 任务 / 关于」三个 tab

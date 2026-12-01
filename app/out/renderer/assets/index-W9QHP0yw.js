@@ -86748,7 +86748,7 @@ function Create() {
                 while (count < 40) {
                   count++;
                   let thumb = null;
-                  const tkV = await __clToken();
+                  const tkV = await __clToken2();
                   try {
                     if (tkV && window.__cl && window.__cl.getVideoThumbTok) {
                       const rV = await window.__cl.getVideoThumbTok(item.value, tkV);
