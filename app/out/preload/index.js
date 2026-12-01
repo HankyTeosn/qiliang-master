@@ -39,6 +39,7 @@ try {
     addAccount: function (account) { return ipcRenderer.invoke("__cl:addAccount", { account: account }); },
     removeAccount: function (id) { return ipcRenderer.invoke("__cl:removeAccount", { id: id }); },
     setDefaultAccount: function (id) { return ipcRenderer.invoke("__cl:setDefaultAccount", { id: id }); },
-    updateAccount: function (id, patch) { return ipcRenderer.invoke("__cl:updateAccount", { id: id, patch: patch }); }
+    updateAccount: function (id, patch) { return ipcRenderer.invoke("__cl:updateAccount", { id: id, patch: patch }); },
+    taskSeries61: function (payload) { return ipcRenderer.invoke("__cl:taskSeries61", payload || {}); }
   });
 } catch (e) {}

@@ -86837,6 +86837,58 @@ function Create() {
               }
               return out9.length ? out9 : null;
             }
+            // P54: 提交批次登记器。没有桥接（老 preload）时整体为 null，
+            // 下面每处都先判空再走，退回原来的直接 addTask。
+            const __cl61 = (function () {
+              const api = window.__cl && window.__cl.taskSeries61;
+              if (typeof api !== "function") return null;
+              let bid = "";
+              try {
+                if (window.crypto && typeof window.crypto.randomUUID === "function") bid = window.crypto.randomUUID();
+              } catch (eB) {}
+              if (!bid) bid = "b-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 14);
+              const st = { key: null };
+              return {
+                usable: function () { return !!st.key; },
+                begin: async function (acc, name, seriesExpected, plannedGroups) {
+                  try {
+                    const r = await api({
+                      op: "begin", batchId: bid, seriesExpected: seriesExpected,
+                      plannedGroups: plannedGroups, accountId: acc, name: name
+                    });
+                    st.key = r && r.key ? String(r.key) : null;
+                  } catch (e0) {
+                    console.log("[batch] 登记批次失败，本批按普通任务提交", e0.message);
+                    st.key = null;
+                  }
+                  return st.key;
+                },
+                series: async function (idx, expected) {
+                  if (!st.key) return false;
+                  try { await api({ op: "series", key: st.key, seriesIndex: idx, expected: expected }); return true; }
+                  catch (e1) { console.log("[batch] 登记系列失败", e1.message); return false; }
+                },
+                submit: async function (idx, seg, from, to, args) {
+                  if (!st.key) return null;
+                  return api({ op: "submit", key: st.key, seriesIndex: idx, segIndex: seg, from: from, to: to, args: args });
+                },
+                end: async function (ok, msg) {
+                  if (!st.key) return null;
+                  try { return await api({ op: "end", key: st.key, ok: ok, message: msg || "" }); }
+                  catch (e2) { console.log("[batch] 批次收尾失败", e2.message); return null; }
+                }
+              };
+            })();
+            let __cl61Ok = true;
+            let __cl61Msg = "";
+            if (__cl61) {
+              await __cl61.begin(
+                String(values.accountId || "").trim(),
+                String(values.campaignName || "").trim(),
+                numCampaigns,
+                __clTotal
+              );
+            }
             let __clAnyPick = __clTakeSum > 0;
             if (!__clAnyPick) {
               for (let mi9 = 0; mi9 < __clMat.length; mi9++) { if (__clPick(mi9)) { __clAnyPick = true; break; } }
@@ -86844,15 +86896,26 @@ function Create() {
             if (!__clAnyPick) {
               for (let i = 0; i < numCampaigns; i++) {
                 try {
-                  const task = await window.tasks.addTask(
-                    creativeIds,
-                    values,
-                    isDefaultEnabled,
-                    isAddAdvertiser,
-                    advertiserId || DEFAULT_ADVERTISER_ID,
-                    isForceSpendLimit,
-                    isAdsetBudgetSharingEnabled
-                  );
+                  let task = null;
+                  if (__cl61 && __cl61.usable()) {
+                    await __cl61.series(i, 1);
+                    task = await __cl61.submit(i, 0, 1, __clTotal, [
+                      creativeIds, values, isDefaultEnabled, isAddAdvertiser,
+                      advertiserId || DEFAULT_ADVERTISER_ID, isForceSpendLimit,
+                      isAdsetBudgetSharingEnabled
+                    ]);
+                  }
+                  if (!task) {
+                    task = await window.tasks.addTask(
+                      creativeIds,
+                      values,
+                      isDefaultEnabled,
+                      isAddAdvertiser,
+                      advertiserId || DEFAULT_ADVERTISER_ID,
+                      isForceSpendLimit,
+                      isAdsetBudgetSharingEnabled
+                    );
+                  }
                   console.log(`任务${i}已加入`, task);
                 } catch (err) {
                   console.log(`任务${i}报错`, err.message);
@@ -86887,22 +86950,42 @@ function Create() {
                     v9.campaignId = camp9;
                   }
                   try {
-                    const task = await window.tasks.addTask(
-                      seg9.ids,
-                      v9,
-                      isDefaultEnabled,
-                      isAddAdvertiser,
-                      advertiserId || DEFAULT_ADVERTISER_ID,
-                      isForceSpendLimit,
-                      isAdsetBudgetSharingEnabled
-                    );
+                    const __segIx9 = __clTodo.indexOf(seg9);
+                    let task = null;
+                    if (__cl61 && __cl61.usable() && __segIx9 >= 0) {
+                      task = await __cl61.submit(i, __segIx9, seg9.from, seg9.to, [
+                        seg9.ids, v9, isDefaultEnabled, isAddAdvertiser,
+                        advertiserId || DEFAULT_ADVERTISER_ID, isForceSpendLimit,
+                        isAdsetBudgetSharingEnabled
+                      ]);
+                    }
+                    if (!task) {
+                      task = await window.tasks.addTask(
+                        seg9.ids,
+                        v9,
+                        isDefaultEnabled,
+                        isAddAdvertiser,
+                        advertiserId || DEFAULT_ADVERTISER_ID,
+                        isForceSpendLimit,
+                        isAdsetBudgetSharingEnabled
+                      );
+                    }
                     __clBuilt += seg9.n;
                     console.log(`序列${i + 1} 组${seg9.from}-${seg9.to}（${seg9.n}个）已加入`, task);
                   } catch (err) {
+                    __cl61Ok = false;
+                    __cl61Msg = String((err && err.message) || err);
                     console.log(`序列${i + 1} 组${seg9.from}-${seg9.to}报错`, err.message);
                   }
                 };
                 if (__clTodo.length) {
+                  if (__cl61 && __cl61.usable()) {
+                    const okReg9 = await __cl61.series(i, __clTodo.length);
+                    if (!okReg9) {
+                      __cl61Ok = false;
+                      __cl61Msg = "系列登记失败";
+                    }
+                  }
                   if (camp9) {
                     console.log(`[group-split] 已指定系列 ${camp9}，${__clTodo.length} 段按序提交`);
                     for (const sg9 of __clTodo) { await __clSubmit9(sg9); }
@@ -86936,8 +87019,14 @@ function Create() {
                 }
               }
             }
+            if (__cl61) {
+              await __cl61.end(__cl61Ok, __cl61Msg);
+            }
             console.log("本批已全部入队完成");
           } catch (err) {
+            if (__cl61) {
+              try { await __cl61.end(false, String((err && err.message) || err)); } catch (e3) {}
+            }
             console.dir(err);
             modal.error({ title: "提示", content: `发生未知的错误：${err.message}` });
           }
@@ -87305,6 +87394,75 @@ const statusTextMap = {
   [TaskStatus.SUCCESS]: "发布成功",
   [TaskStatus.FAILED]: "发布失败"
 };
+// P53: 任务状态只反映「跑完了没」，不反映「里面有没有失败」——
+// SUCCESS 也可能是 32/8/40。这里按成功/失败数重算一个给人看的状态。
+function __clTaskState(record) {
+  const ok = Number(record.success) || 0;
+  const bad = Number(record.failed) || 0;
+  const all = Number(record.total) || 0;
+  if (record.status === TaskStatus.PUBLISHING || record.status === TaskStatus.PENDING) {
+    return { text: bad > 0 ? "发布中（已失败 " + bad + "）" : "正在发布", color: bad > 0 ? "warning" : "processing" };
+  }
+  if (bad === 0 && ok > 0) return { text: "全部成功", color: "success" };
+  if (ok === 0 && bad > 0) return { text: "全部失败", color: "error" };
+  if (bad > 0) return { text: "部分失败 " + bad + "/" + all, color: "warning" };
+  return { text: statusTextMap[record.status] || record.status, color: statusColorMap[record.status] };
+}
+// P54: 把「同一次点击提交的所有系列和分段」在任务列表里折成一行。
+// 判据只看主进程挂上来的 __cl61.key（sender.id + batchId），
+// 不按系列名、不看时间窗 —— 同名两次提交是两行，跑再久也不会拆开。
+// 拿不到 __cl61 的老任务原样显示。
+function __cl61Group(list) {
+  const out = [];
+  const byKey = new Map();
+  for (const t of list) {
+    const meta = t && t.__cl61;
+    if (!meta || !meta.key) { out.push(t); continue; }
+    let g = byKey.get(meta.key);
+    if (!g) {
+      g = {
+        id: "batch:" + meta.key,
+        _batchKey: meta.key,
+        _children: [],
+        _names: [],
+        campaignName: "",
+        createdAt: Number(t.createdAt) || 0,
+        finishedAt: 0,
+        success: 0, failed: 0, total: 0, current: 0,
+        errors: [],
+        _statuses: new Set(),
+        _expectSeries: meta.seriesExpected,
+        _expectSegs: 0
+      };
+      byKey.set(meta.key, g);
+      out.push(g);
+    }
+    g._children.push(t);
+    g._expectSegs += 1;
+    for (const n of String(t.campaignName || "").split(" / ")) {
+      if (n && g._names.indexOf(n) < 0) g._names.push(n);
+    }
+    g.success += Number(t.success) || 0;
+    g.failed += Number(t.failed) || 0;
+    g.total += Number(t.total) || 0;
+    g.current += Number(t.current) || 0;
+    if (t.errors && t.errors.length) g.errors = g.errors.concat(t.errors);
+    if (t.finishedAt && (!g.finishedAt || t.finishedAt > g.finishedAt)) g.finishedAt = t.finishedAt;
+    if (Number(t.createdAt) && Number(t.createdAt) < g.createdAt) g.createdAt = Number(t.createdAt);
+    g._statuses.add(t.status);
+  }
+  for (const g of out) {
+    if (!g._batchKey) continue;
+    g.campaignName = g._names.length === 1 ? g._names[0] : (g._names[0] || "") + " 等 " + g._names.length + " 个系列";
+    // 状态只按真实进度算：还有段在跑就是发布中；跑完了再看成功/失败数。
+    const running = g._statuses.has(TaskStatus.PUBLISHING) || g._statuses.has(TaskStatus.PENDING);
+    if (running) g.status = g._statuses.has(TaskStatus.PUBLISHING) ? TaskStatus.PUBLISHING : TaskStatus.PENDING;
+    else if (g._statuses.has(TaskStatus.FAILED) && g.success === 0) g.status = TaskStatus.FAILED;
+    else g.status = TaskStatus.SUCCESS;
+  }
+  return out;
+}
+
 function Tasks() {
   const { message, modal } = App$1.useApp();
   const columns = [
@@ -87325,17 +87483,27 @@ function Tasks() {
     },
     {
       title: "状态",
-      width: 100,
+      width: 150,
       dataIndex: "status",
       key: "status",
-      render: (status) => /* @__PURE__ */ jsxRuntimeExports.jsx(Tag, { color: statusColorMap[status], children: statusTextMap[status] })
+      render: (status, record) => {
+        const st = __clTaskState(record);
+        const tag = /* @__PURE__ */ jsxRuntimeExports.jsx(Tag, { color: st.color, children: st.text });
+        if (record._batchKey) {
+          return /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+            tag,
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { color: "#999", fontSize: 12, marginLeft: 6 }, children: record._expectSeries + " 系列 / " + record._children.length + " 段" })
+          ] });
+        }
+        return tag;
+      }
     },
     {
       title: "进度",
       width: 120,
       key: "progress",
       render: (_, record) => {
-        const percent = Math.round(record.current / record.total * 100);
+        const percent = record.total > 0 ? Math.round(record.current / record.total * 100) : 0;
         return /* @__PURE__ */ jsxRuntimeExports.jsx(
           Progress,
           {
@@ -87399,17 +87567,32 @@ function Tasks() {
     finally { setConcBusy(false); }
   }
   reactExports.useEffect(() => {
-    const timer = setInterval(() => {
+    // P53c: 原来是 100ms 轮询一次。任务页一开着就是每秒 10 次 IPC + 全表重渲染，
+    // 而任务状态本身是几秒一变，多出来的轮询纯属白烧 CPU。
+    // 改成 800ms，并在页面不可见、或有大批量提交在跑时降频跳过。
+    let timer = null;
+    let stopped = false;
+    const tick = () => {
+      if (stopped) return;
+      try {
+        if (document.hidden) return;
+        if (window.__clPollPause > 0 && Date.now() < window.__clPollPause) return;
+      } catch (eT) {}
       getTasks();
-    }, 100);
+    };
+    timer = setInterval(tick, 800);
     getTasks();
+    const onVis = () => { if (!document.hidden) getTasks(); };
+    try { document.addEventListener("visibilitychange", onVis); } catch (e2) {}
     return () => {
+      stopped = true;
       clearInterval(timer);
+      try { document.removeEventListener("visibilitychange", onVis); } catch (e3) {}
     };
   }, []);
   async function getTasks() {
     const res = await window.tasks.listTask();
-    setTasks(res);
+    setTasks(__cl61Group(Array.isArray(res) ? res : []));
   }
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: container, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: header, children: [
@@ -87430,7 +87613,7 @@ function Tasks() {
           size: "small",
           style: { width: 68 },
           min: 1,
-          max: 200,
+          max: 30,
           precision: 0,
           value: concS,
           placeholder: "子任务",
@@ -87459,6 +87642,46 @@ function Tasks() {
         columns,
         dataSource: tasks,
         pagination: false,
+        expandable: {
+          rowExpandable: (record) => !!(record._batchKey && record._children.length > 0),
+          expandedRowRender: (record) => /* @__PURE__ */ jsxRuntimeExports.jsx(ForwardTable, {
+            size: "small",
+            rowKey: "id",
+            pagination: false,
+            dataSource: record._children,
+            columns: [
+              { title: "系列", width: 70, key: "si", render: (_, r2) => (r2.__cl61 ? r2.__cl61.seriesIndex + 1 : "-") },
+              { title: "分段", width: 90, key: "sg", render: (_, r2) => (r2.__cl61 ? ("第 " + (r2.__cl61.segIndex + 1) + " 段") : "-") },
+              { title: "组", width: 80, key: "rg", render: (_, r2) => (r2.__cl61 ? r2.__cl61.from + "-" + r2.__cl61.to : "-") },
+              {
+                title: "时间", width: 170, key: "t",
+                render: (_, r2) => r2.createdAt ? dayjs(r2.createdAt).format("MM-DD HH:mm:ss") : "-"
+              },
+              {
+                title: "结果", width: 150, key: "r",
+                render: (_, r2) => /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { color: "green" }, children: r2.success }),
+                  " / ",
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { color: "red" }, children: r2.failed }),
+                  " / ",
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: r2.total })
+                ] })
+              },
+              { title: "状态", key: "s", render: (_, r2) => { const st2 = __clTaskState(r2); return /* @__PURE__ */ jsxRuntimeExports.jsx(Tag, { color: st2.color, children: st2.text }); } },
+              {
+                title: "错误", key: "err",
+                render: (_, r2) => {
+                  const es = Array.isArray(r2.errors) ? r2.errors : [];
+                  if (!es.length) return "-";
+                  return /* @__PURE__ */ jsxRuntimeExports.jsx(Tooltip2, {
+                    placement: "topLeft", title: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { maxHeight: 260, overflow: "auto", whiteSpace: "pre-wrap" }, children: es.join("\n") }),
+                    children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { color: "#cf1322", cursor: "help" }, children: es.length + " 条" })
+                  });
+                }
+              }
+            ]
+          })
+        },
         onRow: (record) => ({
           onClick: () => {
             console.log("record:", record);

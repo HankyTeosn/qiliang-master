@@ -37,6 +37,33 @@ const el = require("electron");
 // 方便排查：开 CDP
 try { el.app.commandLine.appendSwitch("remote-debugging-port", "9333"); } catch (e) {}
 
+// ============================================================
+// 修复 —— 任务栏图标变白纸
+//   根因：bytecode 里硬编码 el.app.setAppUserModelId("com.chuangliang.assistant")
+//        Windows 拿这个 AUMID 去找开始菜单里对应的快捷方式，命中了老版本的
+//        「创量助手.lnk」——它的 IconLocation 指向已删除的
+//        桌面\创量助手-1.5.6-已优化\resources\app.ico，取不到图标就回落成白纸。
+//        窗口自己的图标是好的（WM_GETICON 返回 512x512），坏的只是任务栏按钮。
+//   修法：把 jsc 调用 setAppUserModelId 时用旧 ID 的那次换成新 ID，
+//        并配一个同 ID 的、指向真实 exe 的快捷方式（由 P52 脚本创建）。
+// ============================================================
+const __AUMID_OLD = "com.chuangliang.assistant";
+const __AUMID = "com.qiliang.master";
+let __aumidHooked = false;
+try {
+  const __origSetAumid = el.app.setAppUserModelId.bind(el.app);
+  el.app.setAppUserModelId = function (id) {
+    let use = id;
+    if (!id || String(id) === __AUMID_OLD) use = __AUMID;
+    __aumidHooked = true;
+    try { return __origSetAumid(use); } catch (e) { return undefined; }
+  };
+  // 有些构建会直接读私有字段，这里再主动设一次兜底
+  setImmediate(function () {
+    try { if (!__aumidHooked) __origSetAumid(__AUMID); } catch (e) {}
+  });
+} catch (e) {}
+
 ["showMessageBoxSync", "showMessageBox", "showErrorBox"].forEach(function (k) {
   const o = el.dialog[k];
   if (typeof o !== "function") return;
@@ -921,14 +948,18 @@ const __qFile = _path.join(process.env.APPDATA || process.env.HOME || ".", "qili
 // 一模一样。只认 clConcurrency 这个新键；app.json 里原有的 taskConcurrency /
 // subTaskConcurrency 是从来没被读取过的遗留字段，不能拿来做默认 —— 那里写的是 2，
 // 一读就会把 subTaskQueue 从 50 拖到 2，反而更慢。
-const __qCfg = { taskConcurrency: 3, subTaskConcurrency: 50 };
+const __qCfg = { taskConcurrency: 3, subTaskConcurrency: 10 };
 try {
   const j0 = JSON.parse(_fs.readFileSync(__qFile, "utf8"));
   const cc = j0 && j0.clConcurrency;
   const t0 = Number(cc && cc.task);
   const s0 = Number(cc && cc.sub);
   if (t0 >= 1 && t0 <= 50) __qCfg.taskConcurrency = Math.floor(t0);
-  if (s0 >= 1 && s0 <= 200) __qCfg.subTaskConcurrency = Math.floor(s0);
+  // P53: 上限从 200 收到 30。Meta 侧每个广告账户同时可用的 Graph 写入通道很少，
+  // sub=200 等于同时打 200 个 /adsets + /ads，必然被限流成 48001/4/17，
+  // 表现就是「前几条全成功、后面失败率越来越高」，而且总耗时反而更长（全在等重试超时）。
+  if (s0 >= 1 && s0 <= 30) __qCfg.subTaskConcurrency = Math.floor(s0);
+  else if (s0 > 30) __qCfg.subTaskConcurrency = 30;
 } catch (e) {}
 
 const __qList = [];
@@ -938,7 +969,7 @@ globalThis.__clOnQueue = function (inst, options) {
     if (c === 3) {
       __qList.push({ kind: "task", inst: inst });
       setImmediate(function () { try { inst.concurrency = __qCfg.taskConcurrency; } catch (e) {} });
-    } else if (c === 50) {
+    } else if (c >= 40) {
       __qList.push({ kind: "sub", inst: inst });
       setImmediate(function () { try { inst.concurrency = __qCfg.subTaskConcurrency; } catch (e) {} });
     }
@@ -1013,7 +1044,7 @@ el.ipcMain.handle("__cl:getConc", function () {
 
 el.ipcMain.handle("__cl:setConc", function (e, o) {
   const t = Math.max(1, Math.min(50, Math.floor(Number(o && o.task) || __qCfg.taskConcurrency)));
-  const u = Math.max(1, Math.min(200, Math.floor(Number(o && o.sub) || __qCfg.subTaskConcurrency)));
+  const u = Math.max(1, Math.min(30, Math.floor(Number(o && o.sub) || __qCfg.subTaskConcurrency)));
   __qCfg.taskConcurrency = t;
   __qCfg.subTaskConcurrency = u;
   let wrote = false;
@@ -1216,5 +1247,225 @@ el.ipcMain.handle("__cl:resolvePostPage", function (e, opts) {
   });
 });
 // ==== /帖子主页反查 =====
+
+
+// ============================================================
+// P54: 同一次点击切出的多个系列 / 多个分段 → 任务列表显示成一条
+//
+// 原生 tasks.addTask 一次只能描述「一组创意 × N 个广告组」，按序分配时
+// 1-40 组归创意 A、41-80 归创意 B，天生就是多次调用、多条任务记录。
+// jsc 不可改，所以执行侧仍是多条；这里做的是给每条原生记录挂上
+// 「它属于哪次点击、哪个系列、哪一段、覆盖哪些组」，让界面能可靠地折成一行。
+//
+// 关联键用 sender.id + batchId（batchId 是渲染层每次点击生成的 UUID）：
+//   - 不按名字猜：同名两次提交是两行
+//   - 不按时间窗猜：跑超过半小时也不会拆开
+//   - 按窗口隔离：主窗和分身同时提交同名系列不会串
+//
+// 拦截方式是包一层 el.ipcMain.handle，在 jsc 注册 listener 之前生效，
+// 每次仍调用原 listener 一次，不改 jsc、不碰 TaskManager 内部记录。
+// ============================================================
+const __cl61Batches = new Map();
+const __cl61TaskMeta = new Map();
+const __cl61Handle = el.ipcMain.handle.bind(el.ipcMain);
+let __cl61NativeAdd = null;
+let __cl61NativeList = null;
+let __cl61Seq = 0;
+
+function __cl61Summary(b) {
+  let seriesDone = 0;
+  for (const sr of b.series.values()) {
+    if (sr.submitted.size >= sr.expected) seriesDone += 1;
+  }
+  return {
+    key: b.key,
+    accountId: b.accountId,
+    name: b.name,
+    seriesExpected: b.seriesExpected,
+    seriesSeen: b.series.size,
+    seriesDone: seriesDone,
+    plannedGroups: b.plannedGroups,
+    state: b.state,
+    message: b.message
+  };
+}
+
+function __cl61Drop(b) {
+  for (const id of Array.from(__cl61TaskMeta.keys())) {
+    if (__cl61TaskMeta.get(id).key === b.key) __cl61TaskMeta.delete(id);
+  }
+  __cl61Batches.delete(b.key);
+}
+
+el.ipcMain.handle = function (channel, listener) {
+  if (channel === "tasks:addTask") {
+    __cl61NativeAdd = listener;
+    return __cl61Handle(channel, listener);
+  }
+  if (channel === "tasks:listTask") {
+    __cl61NativeList = listener;
+    return __cl61Handle(channel, async function (event) {
+      const rows = await listener(event);
+      if (!Array.isArray(rows)) return rows;
+      const out = new Array(rows.length);
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const m = row && __cl61TaskMeta.get(String(row.id));
+        const b = m && __cl61Batches.get(m.key);
+        if (!b) { out[i] = row; continue; }
+        out[i] = Object.assign({}, row, {
+          __cl61: Object.assign({}, __cl61Summary(b), {
+            seriesIndex: m.si, segIndex: m.seg, from: m.from, to: m.to
+          })
+        });
+      }
+      return out;
+    });
+  }
+  if (channel === "tasks:clearTask") {
+    return __cl61Handle(channel, async function (event) {
+      const result = await listener(event);
+      try {
+        if (__cl61NativeList) {
+          const rows = (await __cl61NativeList(event)) || [];
+          const live = new Set();
+          for (const row of rows) live.add(String(row && row.id));
+          for (const id of Array.from(__cl61TaskMeta.keys())) {
+            if (!live.has(id)) __cl61TaskMeta.delete(id);
+          }
+          const used = new Set();
+          for (const m of __cl61TaskMeta.values()) used.add(m.key);
+          for (const b of Array.from(__cl61Batches.values())) {
+            if (b.state !== "open" && !used.has(b.key)) __cl61Batches.delete(b.key);
+          }
+        }
+      } catch (e0) {}
+      return result;
+    });
+  }
+  return __cl61Handle(channel, listener);
+};
+
+__cl61Handle("__cl:taskSeries61", async function (event, input) {
+  const o = input || {};
+  const sid = event && event.sender ? event.sender.id : 0;
+
+  if (o.op === "begin") {
+    const bid = String(o.batchId || "");
+    if (!/^[A-Za-z0-9-]{16,80}$/.test(bid)) throw new Error("批次号格式异常");
+    if (!Number.isSafeInteger(o.seriesExpected) || o.seriesExpected < 1 || o.seriesExpected > 200) {
+      throw new Error("系列数异常");
+    }
+    if (!Number.isSafeInteger(o.plannedGroups) || o.plannedGroups < 1) throw new Error("组数异常");
+    const accId = String(o.accountId || "").trim();
+    if (!accId) throw new Error("缺少广告账户ID");
+    const key = sid + ":" + bid;
+    if (__cl61Batches.has(key)) {
+      return __cl61Summary(__cl61Batches.get(key));
+    }
+    const b = {
+      key: key,
+      owner: sid,
+      accountId: accId,
+      name: String(o.name || ""),
+      seriesExpected: o.seriesExpected,
+      plannedGroups: o.plannedGroups,
+      series: new Map(),
+      state: "open",
+      message: ""
+    };
+    __cl61Batches.set(key, b);
+    __cl61Seq += 1;
+    if (__cl61Seq % 16 === 1) {
+      // 只清丢掉已结束且没有任务挂靠的旧批次，避免长期运行越攒越多。
+      const used = new Set();
+      for (const m of __cl61TaskMeta.values()) used.add(m.key);
+      for (const old of Array.from(__cl61Batches.values())) {
+        if (old.state !== "open" && !used.has(old.key)) __cl61Batches.delete(old.key);
+      }
+    }
+    try {
+      event.sender.once("destroyed", function () {
+        for (const cur of __cl61Batches.values()) {
+          if (cur.owner === sid && cur.state === "open") {
+            cur.state = "stopped";
+            cur.message = "提交窗口已关闭";
+          }
+        }
+      });
+    } catch (e1) {}
+    return __cl61Summary(b);
+  }
+
+  const key2 = String(o.key || "");
+  const b2 = __cl61Batches.get(key2);
+  if (!b2) throw new Error("批次登记不存在（可能已被清空或程序重启）");
+  if (b2.owner !== sid) throw new Error("批次登记不属于当前窗口");
+
+  if (o.op === "series") {
+    if (!Number.isSafeInteger(o.seriesIndex) || o.seriesIndex < 0 || o.seriesIndex >= b2.seriesExpected) {
+      throw new Error("系列序号越界");
+    }
+    if (!Number.isSafeInteger(o.expected) || o.expected < 1 || o.expected > 1000) throw new Error("段数异常");
+    let sr = b2.series.get(o.seriesIndex);
+    if (!sr) {
+      sr = { expected: o.expected, reserved: new Set(), submitted: new Set() };
+      b2.series.set(o.seriesIndex, sr);
+    } else if (sr.expected !== o.expected) {
+      throw new Error("同一系列的段数前后不一致");
+    }
+    return __cl61Summary(b2);
+  }
+
+  if (o.op === "end") {
+    const allOk = b2.series.size === b2.seriesExpected && (function () {
+      for (const sr of b2.series.values()) if (sr.submitted.size !== sr.expected) return false;
+      return true;
+    })();
+    b2.state = (o.ok && allOk) ? "closed" : "stopped";
+    b2.message = String(o.message || "");
+    return __cl61Summary(b2);
+  }
+
+  if (o.op !== "submit") throw new Error("未知操作");
+  if (b2.state !== "open") throw new Error("该批次已结束提交，不再接受新分段");
+  if (typeof __cl61NativeAdd !== "function") throw new Error("原生 addTask 尚未就绪，本次未提交任何广告组");
+
+  const sr2 = b2.series.get(o.seriesIndex);
+  if (!sr2) throw new Error("该系列尚未登记");
+  if (!Number.isSafeInteger(o.segIndex) || o.segIndex < 0 || o.segIndex >= sr2.expected) {
+    throw new Error("分段序号越界");
+  }
+  if (!Number.isSafeInteger(o.from) || !Number.isSafeInteger(o.to) || o.from < 1 || o.to < o.from) {
+    throw new Error("分段组区间异常");
+  }
+  const a = o.args;
+  if (!Array.isArray(a) || a.length !== 7) throw new Error("addTask 参数异常");
+  const creativeIds = a[0];
+  const values = a[1];
+  if (!Array.isArray(creativeIds) || !creativeIds.length) throw new Error("创意列表为空");
+  if (!values || String(values.accountId || "").trim() !== b2.accountId) throw new Error("分段账户与本批次不一致");
+  if (Number(values.adsetCount) !== o.to - o.from + 1) throw new Error("分段组数与 adsetCount 不一致");
+  if (sr2.reserved.has(o.segIndex)) throw new Error("该分段已提交过");
+
+  // 一旦调用过原生入口，结果未知也不再放行同一段——宁可在任务列表核对，不重复建对象。
+  sr2.reserved.add(o.segIndex);
+  try {
+    const task = await __cl61NativeAdd(event, creativeIds, values, a[2], a[3], a[4], a[5], a[6]);
+    if (!task || typeof task.id !== "string" || !task.id) {
+      throw new Error("入队结果缺少任务 ID，请到任务列表核对");
+    }
+    __cl61TaskMeta.set(task.id, {
+      key: b2.key, si: o.seriesIndex, seg: o.segIndex, from: o.from, to: o.to
+    });
+    sr2.submitted.add(o.segIndex);
+    return Object.assign({}, task, { __cl61Key: b2.key });
+  } catch (err) {
+    b2.state = "stopped";
+    b2.message = String((err && err.message) || err);
+    throw err;
+  }
+});
+// ===== /P54 =====
 
 require("./index.jsc");

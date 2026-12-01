@@ -21,7 +21,7 @@
 2. 解压到任意目录，例如 `D:\qiliang-master-6.66\`
 3. 双击 `起量大师.exe`
 
-exe 名字沿用打包时的旧名，是为了让已经装过 1.5.6 的用户配置目录继续生效。程序里显示的都是「起量大师」。
+exe 名字、产品名、任务栏图标、配置目录都已经是「起量大师 / qiliang-master」。从 1.5.6 升上来的用户，旧配置目录 `chuangliang-assistant` 不会自动迁移，需要重新添加一次账户（见下）。
 
 ### 从源码重建
 
@@ -52,7 +52,7 @@ node --check out\renderer\assets\index-W9QHP0yw.js
 
 程序没有账号登录这一步，启动就能直接用。第一次用需要在「创建」页右上角的账户下拉里添加一个 Facebook 账户：把带 `ads_management` 权限的 access token 粘进去。
 
-账户信息存在本机 `%APPDATA%\qiliang-master\config.json`，之后启动会自动带出来。
+账户存在本机 `%APPDATA%\qiliang-master\cl-accounts.json`，可以并存多个账号，之后启动自动带出来。
 
 ### 2. 选 Facebook 账户
 
@@ -86,7 +86,8 @@ GET /me/accounts?fields=id,name,access_token,tasks
 
 | 内容 | 路径 |
 |---|---|
-| 配置、FB 账户与 token | `%APPDATA%\qiliang-master\config.json` |
+| FB 账户与 token | `%APPDATA%\qiliang-master\cl-accounts.json` |
+| 其它配置 | `%APPDATA%\qiliang-master\config.json` |
 | 任务记录 | `%APPDATA%\qiliang-master\tasks.json` |
 | 应用设置（含主题） | `%APPDATA%\qiliang-master\app.json` |
 | 日志 | `%APPDATA%\qiliang-master\logs\` |
