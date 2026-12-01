@@ -85082,7 +85082,10 @@ function __cl_farFutureToken(obj) {
     return obj;
   }
   if (typeof obj.accessToken === "string" && obj.accessToken) {
-    obj.tokenExpiresAt = 253402271999000;
+    // P57: 以前这里写死 253402271999000（9999-12-31），等于宣称 token 永不失效。
+    // 实际 Meta 的短效 user token 一两小时就没了，这个假值让账户下拉、
+    // 提交前校验全部失去意义。没有真实有效期就留空，由 __clTokKnown 判成"未知"。
+    if (!obj.tokenExpiresAt) obj.tokenExpiresAt = null;
     if (!obj.status) obj.status = "active";
   }
   return obj;
@@ -85152,6 +85155,9 @@ function AddAccountModal(props) {
           const mTok = raw2.match(/[#?&]access_token=([^&\s]+)/);
           if (!mTok) throw new Error("链接里没找到 access_token，请确认复制的是登录成功后跳转的完整地址");
           const tkNew = decodeURIComponent(mTok[1]);
+          // P57: 顺手把真实有效期读出来。以前这里一律写死 253402271999000，
+          // 结果 token 一小时就死了，程序还以为能用到 9999 年。
+          const __expNew = __clParseTokExp(raw2);
           if (!window.__cl || !window.__cl.graphGet) throw new Error("主进程通道不可用，无法校验 token");
           const rMe = await window.__cl.graphGet("/me?fields=id,name&access_token=" + encodeURIComponent(tkNew));
           if (!rMe || !rMe.ok || !rMe.body || !rMe.body.id) {
@@ -85164,7 +85170,7 @@ function AddAccountModal(props) {
             accessToken: tkNew,
             refreshToken: null,
             status: "active",
-            tokenExpiresAt: 253402271999000,
+            tokenExpiresAt: __expNew,
             deletedAt: null
           };
           if (!window.__cl.addAccount) throw new Error("主进程通道不可用，无法保存账户");
@@ -85378,7 +85384,16 @@ function AccountSelector(props) {
                       item.nickname,
                       " (",
                       item.accountId,
-                      ")"
+                      ")",
+                      (function () {
+                        // P57: 每个账户旁边直接写"授权还剩多久"。不到 10 分钟标红，
+                        // 让人在整批 FAILED 之前就看见，而不是等报错才知道。
+                        const t = __clTokLeftText(item);
+                        if (!t) return null;
+                        const ms = __clTokLeftMs(item);
+                        const warn = ms === null ? false : ms < 10 * 60 * 1000;
+                        return /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { marginLeft: 8, fontSize: 12, color: warn ? "#cf1322" : "#8c8c8c" }, children: t });
+                      })()
                     ] }),
                     item.id === defaultFacebookAccountId && /* @__PURE__ */ jsxRuntimeExports.jsxs(Typography.Text, { type: "secondary", children: [
                       /* @__PURE__ */ jsxRuntimeExports.jsx(RefIcon$2, { style: { color: "#faad14" } }),
@@ -85454,12 +85469,20 @@ function AccountSelector(props) {
         onOpenChange: setOpen,
         popupRender: dropdownRender,
         popupMatchSelectWidth: false,
-        children: accounts.map((a) => /* @__PURE__ */ jsxRuntimeExports.jsx(Select.Option, { value: a.id, onClick: () => setOpen(false), children: /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-          a.nickname,
-          " (",
-          a.accountId,
-          ")"
-        ] }) }, a.id))
+        children: accounts.map((a) => {
+          // P57: 把"授权还剩多久"直接摆在账户名后面。快没了标红，
+          // 让人在变成一整批 FAILED 之前就看见。
+          const __leftTxt = __clTokLeftText(a);
+          const __leftMs = __clTokLeftMs(a);
+          const __warn = __leftMs !== null && __leftMs < 10 * 60 * 1000;
+          return /* @__PURE__ */ jsxRuntimeExports.jsx(Select.Option, { value: a.id, onClick: () => setOpen(false), children: /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+            a.nickname,
+            " (",
+            a.accountId,
+            ")",
+            __leftTxt ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { marginLeft: 8, fontSize: 12, color: __warn ? "#cf1322" : "#8c8c8c" }, children: __leftTxt }) : null
+          ] }) }, a.id);
+        })
       }
     ),
     /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -85468,6 +85491,10 @@ function AccountSelector(props) {
         open: isAddOpen,
         onFinish: async (info) => {
           console.log("添加账户成功：", info);
+          try {
+            const __lf = __clTokLeftText(info);
+            if (__lf) message.success("账户已添加，" + __lf + "。到期前记得重新添加一次。");
+          } catch (eLF) {}
           await fetchAccounts();
           if (info && typeof info.id !== "undefined" && info.id !== null) {
             setDefaultFacebookAccountId$1(Number(info.id));
@@ -85655,13 +85682,78 @@ function debounce(func, wait, options) {
   debounced.flush = flush;
   return debounced;
 }
+// P56: Meta 的 access_token 失效会在 message 里带这些特征。
+// 以前一律提示「检查网络」，实际上网络没事、是授权到期了，照着提示折腾没用。
+// 放在模块作用域：语言下拉与创建页都要用，组件内部定义够不到。
+function __clIsTokenDead(msg) {
+  const t = String(msg || "");
+  if (!t) return false;
+  // 令牌词与失效词各自命中即可，不锁词序：Meta 既写 "Malformed access token"，
+  // 也写 "Error validating access token: Session has expired"。
+  const __tok = /access[_ ]token|\btoken\b|令牌/i.test(t);
+  const __deadWord = /expired|malformed|invalid|revoked|无效|失效|过期/i.test(t);
+  if (__tok && __deadWord) return true;
+  return /Session has expired|Error validating access token|Invalid OAuth access token|OAuthException|code["'\s:=]+190\b/i.test(t);
+}
+// P57: 从登录成功跳回来的地址里读真实有效期。
+// 隐式流程的 fragment 长这样：
+//   #access_token=EAA...&data_access_expiration_time=1798761600&expires_in=5184000&state=...
+// expires_in 是秒数、data_access_expiration_time 是 unix 秒；
+// 两个都没有就返回 null —— 表示"不知道"，绝不编一个远未来时间糊过去。
+function __clParseTokExp(raw) {
+  const t = String(raw || "");
+  if (!t) return null;
+  const mIn = t.match(/[#?&]expires_in=(\d+)/);
+  if (mIn) {
+    const sec = parseInt(mIn[1], 10);
+    if (sec > 0) return Date.now() + sec * 1000;
+  }
+  const mDaet = t.match(/[#?&]data_access_expiration_time=(\d+)/);
+  if (mDaet) {
+    const ts = parseInt(mDaet[1], 10);
+    if (ts > 0) return ts * 1000;
+  }
+  return null;
+}
+
+// 老账户里存的是 P44 写死的 253402271999000（9999-12-31），那是假的。
+// 任何超过 2100 年的值一律当"未知"，别再拿它骗自己。
+function __clTokKnown(acc) {
+  const v = Number((acc && acc.tokenExpiresAt) || 0);
+  if (!v || v > 4102444800000) return 0;
+  return v;
+}
+
+// 剩余毫秒；未知返回 null。
+function __clTokLeftMs(acc) {
+  const exp = __clTokKnown(acc);
+  if (!exp) return null;
+  return exp - Date.now();
+}
+
+// 人话：还剩 47 分钟 / 还剩 3 小时 / 已过期 12 分钟
+function __clTokLeftText(acc) {
+  const left = __clTokLeftMs(acc);
+  if (left === null) return "";
+  const abs = Math.abs(left);
+  let body;
+  if (abs < 60 * 1000) body = Math.max(1, Math.round(abs / 1000)) + " 秒";
+  else if (abs < 60 * 60 * 1000) body = Math.round(abs / 60000) + " 分钟";
+  else if (abs < 24 * 60 * 60 * 1000) body = (abs / 3600000).toFixed(1) + " 小时";
+  else body = Math.round(abs / 86400000) + " 天";
+  return left > 0 ? "授权剩 " + body : "授权已过期 " + body;
+}
+
 function LanguageSelect(props) {
   const { message } = App$1.useApp();
   const [data, setData] = reactExports.useState([]);
   const fetchData = async (keyword) => {
     const res = await window.sdk.search("adlocale", keyword);
     if (res.code !== "SUCCESS") {
-      message.error("搜索语言失败：" + res.message);
+      console.log("[search adlocale] 失败：", res && res.message);
+      message.error(__clIsTokenDead(res && res.message)
+        ? "账户授权已过期，请重新添加账户后再试"
+        : "搜索语言失败，稍后再试");
       return;
     }
     const locales = res.data?.data.map((item) => ({
@@ -86449,10 +86541,16 @@ function Create() {
   async function getMe() {
     const res = await window.sdk.getMe();
     if (res.code === "FAILED") {
+      const __dead = __clIsTokenDead(res.message);
       modal.error({
-        title: "错误",
+        title: __dead ? "账户授权已过期" : "错误",
         content: /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "连接所选 Facebook 账户失败，请检查网络后尝试重新打开软件，或重新添加账户。" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: __dead
+            ? "这个 Facebook 账户的 access_token 已经到期，程序连不上它的数据。网络没有问题，不用重装或重启。"
+            : "连接所选 Facebook 账户失败，请检查网络后尝试重新打开软件，或重新添加账户。" }),
+          __dead
+            ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { style: { color: "#333" }, children: "怎么办：点右上角账户下拉 →「添加账户」，用同一个 Facebook 账号重新登录一次，把跳转回来的整条地址粘进去。账户编号相同会直接更新旧 token，不会多出一条。" })
+            : null,
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { style: { color: "#333", marginBottom: 3 }, children: "错误原因：" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { style: { color: "#666" }, children: res.message })
         ] })
@@ -86527,6 +86625,30 @@ function Create() {
           if (!fbStore.account) {
             modal.error({ title: "提示", content: "请先选择 Facebook 账户" });
             return;
+          }
+          // P57: 提交前先问一句"这个 token 还活着吗"。
+          // 以前拿过期 token 硬提，40 组全 FAILED、每条都回同样的
+          // "Session has expired"，既浪费请求也看不出是授权问题。
+          {
+            const __lfMs = __clTokLeftMs(fbStore.account);
+            if (__lfMs !== null && __lfMs <= 0) {
+              modal.error({
+                title: "账户授权已过期",
+                content: "这个账户的 access_token 已经到期（" + __clTokLeftText(fbStore.account) + "），现在提交只会整批失败。请点右上角账户下拉 →「添加账户」，用同一个 Facebook 账号重新登录一次再提交。"
+              });
+              return;
+            }
+            const __probe = await window.__cl.graphGet("/me?fields=id&access_token=" + encodeURIComponent(String(fbStore.account.accessToken || "")));
+            if (!__probe || !__probe.ok) {
+              const __pm = (__probe && __probe.body && __probe.body.error && __probe.body.error.message) || "未知原因";
+              if (__clIsTokenDead(__pm)) {
+                modal.error({
+                  title: "账户授权已过期",
+                  content: "提交前校验发现这个账户的 access_token 已经失效，现在提交只会整批失败。请点右上角账户下拉 →「添加账户」，用同一个 Facebook 账号重新登录一次再提交。"
+                });
+                return;
+              }
+            }
           }
           console.log("values:", values);
           setIsLoading(true);

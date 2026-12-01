@@ -43,6 +43,20 @@ Meta（Facebook / Instagram）广告批量投放桌面工具，Windows，Electro
 - 添加只需粘贴 Facebook 登录成功后跳转的那整条地址，程序自己解析里面的 `access_token`，并用 Graph `/me` 验一次
 - 全部走本地文件 `%APPDATA%\qiliang-master\cl-accounts.json`，不经过任何中间服务器
 
+### 账户授权
+
+Facebook 的 access_token 有时效。程序在添加账户时从跳转地址里读出真实到期时间，直接显示在账户下拉里：
+
+```
+Niki Kumar (3395467853974357)    授权剩 47 分钟    默认
+```
+
+不到 10 分钟标红。点「立即创建」时如果已经过期，会直接拦住并提示重新添加账户——不会发出一整批注定失败的请求。
+
+如果添加账户时拿不到到期时间（跳转地址里没有 `expires_in` 也没有 `data_access_expiration_time`），就不显示剩余时间，也不猜。
+
+> 短效 token 换 60 天长效 token 需要 app 的 `client_secret`，这个不在程序手里，所以到期只能重新添加一次账户。看到快到期了就提前重加，别等它过期。
+
 ### 帖子与主页
 
 - 每张创意带一个「帖子主页」字段。选「现有帖子」时自动识别帖子真实所属主页填进去，不改动顶部那个手动填的主页编号

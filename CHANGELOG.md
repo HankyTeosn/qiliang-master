@@ -33,6 +33,21 @@
 - **账户下拉的操作全部本地化**
   列表读本地库、删除直接清本地、「设为默认」只改 `defaultId`、账户改名走 Graph `/me` 后写回本地。原来的 `/facebook-accounts/list`、`/remove`、`/update`、`/employees/setDefaultFacebookAccountId` 全部不再调用。
 
+### 账户授权
+
+- **修复：token 过期时说成「请检查网络」**
+  Meta 返回的原文是 `Session has expired...` / `Malformed access token`，旧代码一律翻译成「请检查网络后尝试重新打开软件」。网络没问题，重开也没用，人只会白折腾。现在先认 token 失效（`access_token`、`expired`、`malformed`、`invalid`、`OAuthException`、`code 190` 等），命中就说清楚是授权到期，并直接指向「添加账户」。
+  顶栏那条「搜索语言失败：…」同样处理：token 失效时只说结论，原始报错进控制台。
+
+- **账户旁边直接写「授权还剩多久」**
+  以前 `tokenExpiresAt` 是写死的 `253402271999000`（9999 年），等于假装永不过期，实际上什么都没判断。现在这个值从添加账户时的跳转地址里真读：优先 `expires_in`（秒），其次 `data_access_expiration_time`（时间戳）；两个都没有就存 `null`，表示「不知道」——**不再编一个远未来时间**。
+  超过 2100 年的旧值一律按「未知」处理。账户下拉列表里每个账户后面显示 `授权剩 47 分钟` / `授权已过期 12 分钟`，不到 10 分钟标红。不知道到期时间就不显示，不猜。
+
+- **提交前拦一次，不白发请求**
+  点「立即创建」时先看本地到期时间，已过期直接弹窗拦住，一条 Graph 请求都不发；本地未知或还没到期，再用 `/me` 探一次，确认 token 真失效才拦。弹窗写明「现在提交只会整批失败」并给出重加账户的路径。
+
+> 说明：Meta 的隐式登录流程（`response_type=token`）只发 1–2 小时的短效 token。想换 60 天长效 token 必须走 `GET /oauth/access_token?grant_type=fb_exchange_token`，而这需要 app 的 `client_secret`。这个 secret 不在本程序手上，所以没法自动续期——能做的就是把真实剩余时间摊开给你看，快到期时提前提醒，而不是让你在一整批 FAILED 之后才发现。
+
 ### 视频
 
 - **修复：视频创意点创建报 `__clToken is not defined`**
