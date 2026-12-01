@@ -7,6 +7,7 @@ try {
     cloneWindow: function (payload) { return ipcRenderer.invoke("__cl:cloneWindow", payload); },
     takeClonePayload: function () { return ipcRenderer.invoke("__cl:takeClonePayload"); },
     graphGet: function (path) { return ipcRenderer.invoke("__cl:graphGet", { path: path }); },
+    resolvePostPage: function (postId, token) { return ipcRenderer.invoke("__cl:resolvePostPage", { postId: postId, token: token }); },
     lastCampaignId: function () { return ipcRenderer.invoke("__cl:lastCampaignId"); },
     claimCampaign: function (opts) { return ipcRenderer.invoke("__cl:claimCampaign", opts || {}); },
     findCampaign: function (opts) { return ipcRenderer.invoke("__cl:findCampaign", opts || {}); },

@@ -1147,4 +1147,74 @@ el.ipcMain.handle("__cl:updateAccount", function (e, o) {
 });
 // ==== /本地多账户库（P44）====
 
+// ==== 帖子主页反查（P51）====
+// 纯帖子号没法直接问 Meta 要所属主页（裸 id 会撞 (#12) singular statuses API is deprecated）。
+// 复合 id 是合法对象，但用 user token 查会撞 (#10) pages_read_engagement——
+// 必须换成"每个候选主页自己的 page token"去问，才解得开。
+const __ppCache = new Map();
+const __ppPages = { list: null, at: 0 };
+
+function __clPageList(token, cb) {
+  const now = Date.now();
+  if (__ppPages.list && now - __ppPages.at < 600000) return cb(__ppPages.list);
+  __clGraph("GET", "/me/accounts?fields=id,name,access_token&limit=100&access_token=" + encodeURIComponent(token), null, 20000).then(function (r) {
+    let arr = [];
+    try {
+      if (r && r.ok && r.json && Array.isArray(r.json.data)) {
+        arr = r.json.data.map(function (p) {
+          return { id: String(p.id), name: String(p.name || ""), token: String(p.access_token || "") };
+        });
+      }
+    } catch (e) {}
+    if (arr.length) { __ppPages.list = arr; __ppPages.at = now; }
+    cb(arr);
+  });
+}
+
+el.ipcMain.handle("__cl:resolvePostPage", function (e, opts) {
+  return new Promise(function (resolve) {
+    let postId = "";
+    let token = "";
+    try {
+      postId = String((opts && opts.postId) || "").trim().replace(/^.*_/, "");
+      token = String((opts && opts.token) || "");
+    } catch (err) {}
+    if (!/^\d{5,}$/.test(postId)) return resolve({ ok: false, message: "帖子号格式不对" });
+    if (!token) return resolve({ ok: false, message: "没有可用的 access_token" });
+    if (__ppCache.has(postId)) return resolve(__ppCache.get(postId));
+
+    __clPageList(token, function (pages) {
+      if (!pages.length) return resolve({ ok: false, message: "这个账户下没有可用的公共主页" });
+      let i = 0;
+      const tried = [];
+      const step = function () {
+        if (i >= pages.length) {
+          return resolve({ ok: false, message: "在账户名下 " + pages.length + " 个主页里都没找到这个帖子", tried: tried });
+        }
+        const pg = pages[i++];
+        const pid = pg.id + "_" + postId;
+        const ptk = pg.token || token;
+        __clGraph("GET", "/" + pid + "?fields=id,from&access_token=" + encodeURIComponent(ptk), null, 15000).then(function (r) {
+          let hit = null;
+          try {
+            if (r && r.ok && r.json && r.json.id) {
+              const f = r.json.from || null;
+              hit = { pageId: (f && f.id) ? String(f.id) : pg.id, pageName: (f && f.name) ? String(f.name) : pg.name, postId: pid };
+            }
+          } catch (err) {}
+          if (hit) {
+            const out = { ok: true, pageId: hit.pageId, pageName: hit.pageName, postId: hit.postId };
+            __ppCache.set(postId, out);
+            return resolve(out);
+          }
+          tried.push(pg.id);
+          setImmediate(step);
+        });
+      };
+      step();
+    });
+  });
+});
+// ==== /帖子主页反查 =====
+
 require("./index.jsc");

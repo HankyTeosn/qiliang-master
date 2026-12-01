@@ -86088,13 +86088,8 @@ function AdCreativeItem(props) {
                             normPostId = mSep[1] + "_" + mSep[2];
                           } else if (/^\d{5,}$/.test(rawPost)) {
                             purePostId = rawPost;
-                            const curPage0 = String(form.getFieldValue("pageId") || "").trim();
-                            if (/^\d+$/.test(curPage0)) {
-                              autoPageId = curPage0;
-                              normPostId = curPage0 + "_" + rawPost;
-                            } else {
-                              normPostId = rawPost;
-                            }
+                            autoPageId = null;
+                            normPostId = rawPost;
                           }
                         }
                         if (!normPostId) {
@@ -86122,44 +86117,47 @@ function AdCreativeItem(props) {
                                 setUploadStatus({ status: "done", text: "现有帖子: " + pid, fileName: "", filePath: "", value: pid });
                               } catch (e6) {}
                             };
-                            const curPage2 = String(form.getFieldValue("pageId") || "").trim();
+                            const setPage = (pid) => {
+                              try { form.setFieldValue([props.name, field.name, "pageOverride"], pid); } catch (e7) {}
+                            };
+                            let tok2 = "";
+                            try {
+                              const acc2 = window.facebookStore && window.facebookStore.getFacebookAccount ? await window.facebookStore.getFacebookAccount() : null;
+                              tok2 = acc2 && acc2.accessToken ? String(acc2.accessToken) : "";
+                            } catch (e8) { tok2 = ""; }
+                            if (autoPageId) {
+                              setPage(autoPageId);
+                              setValue(autoPageId + "_" + purePostId);
+                              return;
+                            }
                             let realId = "";
                             let realName = "";
                             try {
-                              const acc2 = window.facebookStore && window.facebookStore.getFacebookAccount ? await window.facebookStore.getFacebookAccount() : null;
-                              const tok2 = acc2 && acc2.accessToken ? String(acc2.accessToken) : "";
-                              if (tok2 && window.__cl && window.__cl.graphGet) {
-                                const r2 = await window.__cl.graphGet(purePostId + "?fields=from&access_token=" + encodeURIComponent(tok2));
-                                if (r2 && r2.ok && r2.body && r2.body.from && r2.body.from.id) {
-                                  realId = String(r2.body.from.id);
-                                  realName = r2.body.from.name ? String(r2.body.from.name) : "";
+                              if (tok2 && window.__cl && window.__cl.resolvePostPage) {
+                                const rr = await window.__cl.resolvePostPage(purePostId, tok2);
+                                if (rr && rr.ok && rr.pageId) {
+                                  realId = String(rr.pageId);
+                                  realName = rr.pageName ? String(rr.pageName) : "";
                                 }
                               }
                             } catch (e5) {
-                              console.log("[post-check] 核对帖子主页失败", e5);
+                              console.log("[post-check] 反查帖子主页失败", e5);
                             }
-                            if (!realId) {
-                              if (autoPageId) {
-                                form.setFieldValue([props.name, field.name, "pageOverride"], autoPageId);
-                                setValue(autoPageId + "_" + purePostId);
-                                message.success("已识别并填入本卡「帖子主页」：" + autoPageId);
-                              }
-                              return;
-                            }
-                            if (curPage2 === realId) {
+                            if (realId) {
+                              setPage(realId);
                               setValue(realId + "_" + purePostId);
-                              form.setFieldValue([props.name, field.name, "pageOverride"], realId);
+                              message.success({
+                                content: "已认出帖子所属主页：" + realId + (realName ? "（" + realName + "）" : "") + "，已填进本卡「帖子主页」",
+                                duration: 4
+                              });
                               return;
                             }
-                            if (!curPage2) {
-                              form.setFieldValue([props.name, field.name, "pageOverride"], realId);
-                              setValue(realId + "_" + purePostId);
-                              message.success("已识别并填入本卡「帖子主页」：" + realId + (realName ? "（" + realName + "）" : ""));
-                              return;
-                            }
-                            setValue(realId + "_" + purePostId);
-                            form.setFieldValue([props.name, field.name, "pageOverride"], realId);
-                            message.warning("该帖子属于主页 " + realId + (realName ? "（" + realName + "）" : "") + "，已填在本卡「帖子主页」；顶部主页编号 " + curPage2 + " 保持不变。");
+                            setValue(purePostId);
+                            setPage("");
+                            message.warning({
+                              content: "帖子 " + purePostId + " 没带主页前缀，也没能在本账户的主页里认出归属。请在本卡「帖子主页」手填它真正所属的主页编号，否则提交会报「不属于你广告所用的公共主页」。",
+                              duration: 10
+                            });
                           };
                           setTimeout(__clVerifyPost, 400);
                         }
@@ -86793,9 +86791,14 @@ function Create() {
                 });
               }
               if (item.adCreativeType === "post") {
+                let __postVal = String(item.value || "").trim();
+                if (__postVal && __postVal.indexOf("_") < 0) {
+                  const __pg = String(item.pageOverride || "").trim();
+                  if (/^\d+$/.test(__pg)) __postVal = __pg + "_" + __postVal;
+                }
                 res = await __clCreative(values.accountId, "post", {
                   name: "现有帖子创意",
-                  postId: item.value,
+                  postId: __postVal,
                   url_tags: item.urlTags
                 });
               }
