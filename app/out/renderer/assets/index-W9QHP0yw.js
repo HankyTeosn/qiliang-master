@@ -87664,12 +87664,14 @@ function Tasks() {
   const [concT, setConcT] = reactExports.useState(null);
   const [concS, setConcS] = reactExports.useState(null);
   const [concBusy, setConcBusy] = reactExports.useState(false);
+  const [concAuto, setConcAuto] = reactExports.useState(null);
+  const [concWhy, setConcWhy] = reactExports.useState("");
   reactExports.useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const c = window.__cl && window.__cl.getConcurrency ? await window.__cl.getConcurrency() : null;
-        if (alive && c) { setConcT(c.task); setConcS(c.sub); }
+        if (alive && c) { setConcT(c.task); setConcS(c.sub); setConcAuto(!!c.auto); setConcWhy(String(c.why || "")); }
       } catch (eC) {}
     })();
     return () => { alive = false; };
@@ -87678,14 +87680,33 @@ function Tasks() {
     if (!window.__cl || !window.__cl.setConcurrency) return;
     setConcBusy(true);
     try {
-      const r = await window.__cl.setConcurrency(concT, concS);
+      const r = await window.__cl.setConcurrency(concT, concS, false);
       if (r && r.ok) {
-        setConcT(r.task); setConcS(r.sub);
-        message.success("并发已生效：大任务 " + r.task + "，子任务 " + r.sub);
+        setConcT(r.task); setConcS(r.sub); setConcAuto(false);
+        message.success("并发已生效：大任务 " + r.task + "，子任务 " + r.sub + "（手动设定，以后启动都按这个来）");
       } else {
         message.error("保存并发失败：" + ((r && r.message) || "未知原因"));
       }
     } catch (eA) { message.error("保存并发失败：" + eA.message); }
+    finally { setConcBusy(false); }
+  }
+  // P58: 按本机 CPU / 可用内存 / 磁盘空间重新算一次并发并套用。
+  // 为什么每次点都重算：内存占用是实时变化的，开机时算的值过一小时就不准了。
+  async function useAutoConc() {
+    if (!window.__cl || !window.__cl.getAutoConc) return;
+    setConcBusy(true);
+    try {
+      const a = await window.__cl.getAutoConc();
+      if (!a || !a.ok) { message.error("读取本机配置失败"); return; }
+      setConcT(a.task); setConcS(a.sub); setConcWhy(String(a.why || ""));
+      const r = await window.__cl.setConcurrency(a.task, a.sub, true);
+      if (r && r.ok) {
+        setConcAuto(true);
+        message.success("已按本机调整：大任务 " + r.task + "，子任务 " + r.sub + "。依据：" + a.why);
+      } else {
+        message.error("自动设置失败：" + ((r && r.message) || "未知原因"));
+      }
+    } catch (eAA) { message.error("自动设置失败：" + eAA.message); }
     finally { setConcBusy(false); }
   }
   reactExports.useEffect(() => {
@@ -87741,7 +87762,8 @@ function Tasks() {
           placeholder: "子任务",
           onChange: (v) => setConcS(v)
         }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(Button$1, { size: "small", loading: concBusy, onClick: applyConc, children: "应用" })
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Button$1, { size: "small", loading: concBusy, onClick: applyConc, children: "应用" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Button$1, { size: "small", loading: concBusy, onClick: useAutoConc, type: concAuto ? "primary" : "default", ghost: !!concAuto, title: concWhy || "按本机 CPU、可用内存和磁盘空间自动决定", children: "自动" })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(
         Button$1,

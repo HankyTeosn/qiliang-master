@@ -28,7 +28,9 @@ try {
       });
     },
     getConcurrency: function () { return ipcRenderer.invoke("__cl:getConc"); },
-    setConcurrency: function (task, sub) { return ipcRenderer.invoke("__cl:setConc", { task: task, sub: sub }); },
+    // P58: 按本机 CPU / 内存 / 磁盘空间算出来的建议并发
+    getAutoConc: function () { return ipcRenderer.invoke("__cl:getAutoConc"); },
+    setConcurrency: function (task, sub, auto) { return ipcRenderer.invoke("__cl:setConc", { task: task, sub: sub, auto: !!auto }); },
     uploadImageTok: function (accountId, filePath, token) {
       return ipcRenderer.invoke("__cl:uploadImageTok", { accountId: accountId, filePath: filePath, token: token });
     },

@@ -948,18 +948,70 @@ const __qFile = _path.join(process.env.APPDATA || process.env.HOME || ".", "qili
 // 一模一样。只认 clConcurrency 这个新键；app.json 里原有的 taskConcurrency /
 // subTaskConcurrency 是从来没被读取过的遗留字段，不能拿来做默认 —— 那里写的是 2，
 // 一读就会把 subTaskQueue 从 50 拖到 2，反而更慢。
-const __qCfg = { taskConcurrency: 3, subTaskConcurrency: 10 };
+const _os = require("os");
+
+// P58: 按本机能力算并发。返回 { task, sub, why, cpu, mem, disk }，
+// why 是给界面看的一句话理由，出问题时能直接看出是哪个条件把值压下来的。
+function __clAutoConc() {
+  const out = { task: 3, sub: 10, why: "", cpu: {}, mem: {}, disk: null };
+  try { out.cpu = { cores: Math.max(1, _os.cpus().length) }; } catch (e) { out.cpu = { cores: 4 }; }
+  try {
+    out.mem = {
+      totalGB: Math.round((_os.totalmem() / 1073741824) * 10) / 10,
+      freeGB: Math.round((_os.freemem() / 1073741824) * 10) / 10
+    };
+  } catch (e) { out.mem = { totalGB: 8, freeGB: 4 }; }
+  try {
+    const st = _fs.statfsSync(process.env.APPDATA || process.env.HOME || ".");
+    out.disk = Math.round(((st.bavail * st.bsize) / 1073741824) * 10) / 10;
+  } catch (e) { out.disk = null; }
+
+  const cores = out.cpu.cores;
+  const freeGB = out.mem.freeGB;
+
+  // task 并发：同时推进多少条「建 adset + 建 ad」的链路。
+  let task = Math.floor(cores / 2);
+  if (task < 2) task = 2;
+  let taskWhy = "CPU " + cores + " 核";
+  // 每条链路峰值约 60MB，另留 1.5GB 给系统和 Electron 自己
+  const byMemTask = Math.floor((freeGB - 1.5) / 0.06);
+  if (byMemTask < task) { task = byMemTask; taskWhy = "可用内存仅 " + freeGB + " GB"; }
+  // 磁盘紧就少开，避免日志/缓存写爆盘
+  if (out.disk !== null && out.disk < 2 && task > 2) { task = 2; taskWhy = "磁盘仅剩 " + out.disk + " GB"; }
+  if (task > 8) { task = 8; taskWhy = "CPU " + cores + " 核（上限 8，再高会被 Meta 限流）"; }
+  if (task < 2) { task = 2; taskWhy = "保底 2"; }
+
+  // sub 并发：单个任务内并行建 adset/ad 的数量
+  let sub = cores * 4;
+  if (sub < 8) sub = 8;
+  let subWhy = "CPU " + cores + " 核";
+  const byMemSub = Math.floor((freeGB - 1.5) / 0.02);
+  if (byMemSub < sub) { sub = byMemSub; subWhy = "可用内存仅 " + freeGB + " GB"; }
+  if (sub > 30) { sub = 30; subWhy = "上限 30（Meta 实测安全值）"; }
+  if (sub < 4) { sub = 4; subWhy = "保底 4"; }
+
+  out.task = task;
+  out.sub = sub;
+  out.why = "大任务按" + taskWhy + "；子任务按" + subWhy;
+  return out;
+}
+
+const __qAuto = __clAutoConc();
+const __qCfg = { taskConcurrency: __qAuto.task, subTaskConcurrency: __qAuto.sub, auto: true };
 try {
   const j0 = JSON.parse(_fs.readFileSync(__qFile, "utf8"));
   const cc = j0 && j0.clConcurrency;
-  const t0 = Number(cc && cc.task);
-  const s0 = Number(cc && cc.sub);
-  if (t0 >= 1 && t0 <= 50) __qCfg.taskConcurrency = Math.floor(t0);
-  // P53: 上限从 200 收到 30。Meta 侧每个广告账户同时可用的 Graph 写入通道很少，
-  // sub=200 等于同时打 200 个 /adsets + /ads，必然被限流成 48001/4/17，
-  // 表现就是「前几条全成功、后面失败率越来越高」，而且总耗时反而更长（全在等重试超时）。
-  if (s0 >= 1 && s0 <= 30) __qCfg.subTaskConcurrency = Math.floor(s0);
-  else if (s0 > 30) __qCfg.subTaskConcurrency = 30;
+  // 没存过 clConcurrency -> 用自动值（新用户、升级用户都走这条）
+  // 存了但 auto !== false -> 也是自动值（上次就是自动的，可能有更新的机器状态）
+  // 只有 auto === false 才是用户亲手定的，一直尊重
+  if (cc && cc.auto === false) {
+    const t0 = Number(cc.task);
+    const s0 = Number(cc.sub);
+    if (t0 >= 1 && t0 <= 50) __qCfg.taskConcurrency = Math.floor(t0);
+    if (s0 >= 1 && s0 <= 30) __qCfg.subTaskConcurrency = Math.floor(s0);
+    else if (s0 > 30) __qCfg.subTaskConcurrency = 30;
+    __qCfg.auto = false;
+  }
 } catch (e) {}
 
 const __qList = [];
@@ -1038,21 +1090,35 @@ el.ipcMain.handle("__cl:getConc", function () {
   return {
     task: __qCfg.taskConcurrency,
     sub: __qCfg.subTaskConcurrency,
+    auto: !!__qCfg.auto,
+    autoTask: __qAuto.task,
+    autoSub: __qAuto.sub,
+    why: __qAuto.why,
     live: __qList.map(function (x) { return { kind: x.kind, c: x.inst.concurrency, pending: x.inst.pending, size: x.inst.size }; })
   };
+});
+
+// P58: 单独问一次本机能力算出来的值，界面上的「自动」按钮用它。
+// 每次重新算，内存占用是实时变化的。
+el.ipcMain.handle("__cl:getAutoConc", function () {
+  const a = __clAutoConc();
+  return { ok: true, task: a.task, sub: a.sub, why: a.why, cpu: a.cpu, mem: a.mem, disk: a.disk };
 });
 
 el.ipcMain.handle("__cl:setConc", function (e, o) {
   const t = Math.max(1, Math.min(50, Math.floor(Number(o && o.task) || __qCfg.taskConcurrency)));
   const u = Math.max(1, Math.min(30, Math.floor(Number(o && o.sub) || __qCfg.subTaskConcurrency)));
+  // auto=true 表示这次是「按本机自动」，下次启动仍然自动算；否则是用户手定的
+  const asAuto = !!(o && o.auto);
   __qCfg.taskConcurrency = t;
   __qCfg.subTaskConcurrency = u;
+  __qCfg.auto = asAuto;
   let wrote = false;
   try {
     let j = {};
     try { j = JSON.parse(_fs.readFileSync(__qFile, "utf8")) || {}; } catch (e0) {}
     // 写新键 clConcurrency；遗留的 taskConcurrency / subTaskConcurrency 原样留着不动
-    j.clConcurrency = { task: t, sub: u };
+    j.clConcurrency = { task: t, sub: u, auto: asAuto };
     if (j.updateEnabled === undefined) j.updateEnabled = false;
     _fs.writeFileSync(__qFile, JSON.stringify(j, null, 2), "utf8");
     wrote = true;
@@ -1060,7 +1126,7 @@ el.ipcMain.handle("__cl:setConc", function (e, o) {
   for (const x of __qList) {
     try { x.inst.concurrency = x.kind === "task" ? t : u; } catch (e) {}
   }
-  return { ok: wrote, task: t, sub: u };
+  return { ok: wrote, task: t, sub: u, auto: asAuto };
 });
 // ==== 本地多账户库（P44）====
 // 为什么：登录体系已删（P26），但「添加账户」还在打平台接口
