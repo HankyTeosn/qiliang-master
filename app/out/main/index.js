@@ -987,7 +987,7 @@ function __clAutoConc() {
   let subWhy = "CPU " + cores + " 核";
   const byMemSub = Math.floor((freeGB - 1.5) / 0.02);
   if (byMemSub < sub) { sub = byMemSub; subWhy = "可用内存仅 " + freeGB + " GB"; }
-  if (sub > 30) { sub = 30; subWhy = "上限 30（Meta 实测安全值）"; }
+  if (sub > 60) { sub = 60; subWhy = "上限 60（本机实测吞吐平台）"; }
   if (sub < 4) { sub = 4; subWhy = "保底 4"; }
 
   out.task = task;
@@ -1008,8 +1008,8 @@ try {
     const t0 = Number(cc.task);
     const s0 = Number(cc.sub);
     if (t0 >= 1 && t0 <= 50) __qCfg.taskConcurrency = Math.floor(t0);
-    if (s0 >= 1 && s0 <= 30) __qCfg.subTaskConcurrency = Math.floor(s0);
-    else if (s0 > 30) __qCfg.subTaskConcurrency = 30;
+    if (s0 >= 1 && s0 <= 60) __qCfg.subTaskConcurrency = Math.floor(s0);
+    else if (s0 > 60) __qCfg.subTaskConcurrency = 60;
     __qCfg.auto = false;
   }
 } catch (e) {}
@@ -1107,7 +1107,7 @@ el.ipcMain.handle("__cl:getAutoConc", function () {
 
 el.ipcMain.handle("__cl:setConc", function (e, o) {
   const t = Math.max(1, Math.min(50, Math.floor(Number(o && o.task) || __qCfg.taskConcurrency)));
-  const u = Math.max(1, Math.min(30, Math.floor(Number(o && o.sub) || __qCfg.subTaskConcurrency)));
+  const u = Math.max(1, Math.min(60, Math.floor(Number(o && o.sub) || __qCfg.subTaskConcurrency)));
   // auto=true 表示这次是「按本机自动」，下次启动仍然自动算；否则是用户手定的
   const asAuto = !!(o && o.auto);
   __qCfg.taskConcurrency = t;

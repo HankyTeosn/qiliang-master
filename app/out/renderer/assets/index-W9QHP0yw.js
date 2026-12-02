@@ -87154,7 +87154,8 @@ function Create() {
           }
           });
           setIsLoading(false);
-          message.success("已加入队列，正在按顺序执行；可以继续创建下一批，或直接切换账户");
+          try { window.dispatchEvent(new Event("__cl:gotoTasks")); } catch (eGT) {}
+      message.success("已加入队列，正在按顺序执行；进度请看任务列表");
         },
         children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(SectionTitle, { children: "广告设置" }),
@@ -87534,6 +87535,47 @@ function __clTaskState(record) {
 // 判据只看主进程挂上来的 __cl61.key（sender.id + batchId），
 // 不按系列名、不看时间窗 —— 同名两次提交是两行，跑再久也不会拆开。
 // 拿不到 __cl61 的老任务原样显示。
+// P63: 进度列的副标题 —— 跑的时候给速率和预计剩余，跑完了给总用时。
+function __clFmtDur(sec) {
+  if (!isFinite(sec) || sec < 0) return "-";
+  if (sec < 60) return Math.max(1, Math.round(sec)) + " 秒";
+  const m = Math.floor(sec / 60);
+  const r = Math.round(sec % 60);
+  return r ? m + " 分 " + r + " 秒" : m + " 分钟";
+}
+function __clProgressCell(record) {
+  const total = Number(record.total) || 0;
+  const cur = Number(record.current) || 0;
+  const percent = total > 0 ? Math.min(100, Math.round(cur / total * 100)) : 0;
+  const isFail = record.status === TaskStatus.FAILED;
+  const isDone = record.status === TaskStatus.SUCCESS || isFail;
+  const status = isFail ? "exception" : isDone ? "success" : "active";
+  let sub = cur + " / " + total + " 组";
+  const startedAt = Number(record.createdAt) || 0;
+  if (startedAt > 0) {
+    if (!isDone && cur > 0) {
+      const elapsed = (Date.now() - startedAt) / 1000;
+      if (elapsed > 0.5) {
+        const rate = cur / elapsed;
+        if (rate > 0 && total > cur) {
+          sub = cur + " / " + total + " 组 · " + rate.toFixed(1) + " 组/秒 · 约剩 " + __clFmtDur((total - cur) / rate);
+        } else {
+          sub = cur + " / " + total + " 组 · " + rate.toFixed(1) + " 组/秒";
+        }
+      }
+    } else if (isDone && record.finishedAt) {
+      sub = cur + " / " + total + " 组 · 用时 " + __clFmtDur((Number(record.finishedAt) - startedAt) / 1000);
+    }
+  }
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx(Progress, { percent, size: "small", status }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", {
+      style: { fontSize: 11, color: "#8c8c8c", marginTop: -6, whiteSpace: "nowrap" },
+      children: sub
+    })
+  ] });
+}
+
 function __cl61Group(list) {
   const out = [];
   const byKey = new Map();
@@ -87614,7 +87656,8 @@ function Tasks() {
         if (record._batchKey) {
           return /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
             tag,
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { color: "#999", fontSize: 12, marginLeft: 6 }, children: record._expectSeries + " 系列 / " + record._children.length + " 段" })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { color: "#999", fontSize: 12, marginLeft: 6 }, children: record._expectSeries + " 系列 / " + record._children.length + " 段" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { color: "#bfbfbf", fontSize: 11, marginTop: 2 }, children: "已完成 " + record._children.filter(function (c0) { return c0.status === TaskStatus.SUCCESS || c0.status === TaskStatus.FAILED; }).length + " / " + record._children.length + " 段" })
           ] });
         }
         return tag;
@@ -87622,19 +87665,9 @@ function Tasks() {
     },
     {
       title: "进度",
-      width: 120,
+      width: 200,
       key: "progress",
-      render: (_, record) => {
-        const percent = record.total > 0 ? Math.round(record.current / record.total * 100) : 0;
-        return /* @__PURE__ */ jsxRuntimeExports.jsx(
-          Progress,
-          {
-            percent,
-            size: "small",
-            status: record.status === TaskStatus.FAILED ? "exception" : record.status === TaskStatus.SUCCESS ? "success" : "active"
-          }
-        );
-      }
+      render: (_, record) => __clProgressCell(record)
     },
     {
       title: "成功/失败/总数",
@@ -87715,18 +87748,32 @@ function Tasks() {
     // 改成 800ms，并在页面不可见、或有大批量提交在跑时降频跳过。
     let timer = null;
     let stopped = false;
+    let tick8 = 0;
     const tick = () => {
       if (stopped) return;
       try {
-        if (document.hidden) return;
         if (window.__clPollPause > 0 && Date.now() < window.__clPollPause) return;
       } catch (eT) {}
+      tick8 += 1;
+      // P63d: 窗口不可见时不再完全停掉，降到每 4 拍（约 3.2 秒）刷一次。
+      // 原来直接 return，结果最小化/被遮住时列表一直停在旧画面，
+      // 切回来才补一次，看起来就像「任务半天不进列表」。
+      try { if (document.hidden && (tick8 % 4) !== 0) return; } catch (eH) {}
       getTasks();
     };
     timer = setInterval(tick, 800);
     getTasks();
     const onVis = () => { if (!document.hidden) getTasks(); };
     try { document.addEventListener("visibilitychange", onVis); } catch (e2) {}
+    // P63: 刚入队切过来时立刻拉一次，不等 800ms 轮询。
+    // 入队是异步的，dispatch 那一刻 listTask 往往还是空的，所以再补两次。
+    try {
+      window.addEventListener("__cl:gotoTasks", function () {
+        getTasks();
+        setTimeout(function () { if (!stopped) getTasks(); }, 900);
+        setTimeout(function () { if (!stopped) getTasks(); }, 2200);
+      });
+    } catch (e3) {}
     return () => {
       stopped = true;
       clearInterval(timer);
@@ -87734,8 +87781,14 @@ function Tasks() {
     };
   }, []);
   async function getTasks() {
-    const res = await window.tasks.listTask();
-    setTasks(__cl61Group(Array.isArray(res) ? res : []));
+    // P63: 加一层 catch —— 轮询是 setInterval 起的，抛错会变成 unhandled rejection，
+    // 表现是表格一直停在上一帧、什么提示都没有。
+    try {
+      const res = await window.tasks.listTask();
+      setTasks(__cl61Group(Array.isArray(res) ? res : []));
+    } catch (eDG) {
+      console.warn("[getTasks]", eDG);
+    }
   }
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: container, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: header, children: [
@@ -87756,7 +87809,7 @@ function Tasks() {
           size: "small",
           style: { width: 68 },
           min: 1,
-          max: 30,
+          max: 60,
           precision: 0,
           value: concS,
           placeholder: "子任务",
@@ -87944,6 +87997,12 @@ function App() {
     if (!authStore.userInfo) authStore.setUserInfo(FALLBACK_USER);
   }
   const [activeKey, setActiveKey] = reactExports.useState("create");
+  // P63: 点「立即创建」入队成功后自动切到任务页，不用手点底部「任务」。
+  reactExports.useEffect(() => {
+    const go = () => setActiveKey("tasks");
+    try { window.addEventListener("__cl:gotoTasks", go); } catch (e0) {}
+    return () => { try { window.removeEventListener("__cl:gotoTasks", go); } catch (e1) {} };
+  }, []);
   const items = [
     {
       key: "create",
